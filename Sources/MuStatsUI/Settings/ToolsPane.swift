@@ -133,18 +133,21 @@ struct ToolsPane: View {
 
             if AppVolumeController.isSupported {
                 Section {
-                    SoundAppList(settings: settings, sound: powerTools?.sound,
-                                 apps: powerTools?.sound.apps ?? SoundTool.renderSample ?? [],
-                                 denied: powerTools == nil && SoundTool.renderDenied,
-                                 roomy: true)
+                    Toggle("Sound by app", isOn: settings.binding(\.general.soundByAppEnabled))
+                    if settings.settings.general.soundByAppEnabled || SoundTool.renderSample != nil {
+                        SoundAppList(settings: settings, sound: powerTools?.sound,
+                                     apps: powerTools?.sound.apps ?? SoundTool.renderSample ?? [],
+                                     denied: powerTools == nil && SoundTool.renderDenied,
+                                     roomy: true)
+                    }
                 } header: {
                     Text("Sound by app")
                 } footer: {
                     SettingsFootnote("Turn one app down, or off, and leave the rest as they are. The apps "
-                                     + "playing now are listed here. μStats handles an app's sound only while "
-                                     + "its lever is below 100%: with every app at 100%, nothing runs. macOS "
-                                     + "asks once for the System Audio Recording permission. The sound is never "
-                                     + "recorded and never leaves the Mac.")
+                                     + "playing now are listed here. Off, nothing about it runs. On, μStats "
+                                     + "handles an app's sound only while its lever is below 100%. A browser is "
+                                     + "one app: its tabs share one sound. macOS asks once for the System Audio "
+                                     + "Recording permission. The sound is never recorded and never leaves the Mac.")
                 }
             }
 

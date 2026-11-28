@@ -312,6 +312,31 @@ struct AppVolumeCostTests {
         controller.stop()
     }
 
+    @Test("switched off, volumes and a watching view install nothing at all")
+    func idleWhenSwitchedOff() async {
+        let store = makeStore()
+        store.update {
+            $0.general.soundByAppEnabled = false
+            $0.general.appVolumes = ["com.apple.Music": 40]
+        }
+        let controller = AppVolumeController(settings: store)
+        controller.start()
+        #expect(controller.isIdle)
+        let watcher = Task { @MainActor in await controller.watchApps() }
+        for _ in 0..<8 { await Task.yield() }
+        #expect(controller.isIdle)
+        #expect(controller.apps.isEmpty)
+        watcher.cancel()
+        await watcher.value
+        controller.stop()
+    }
+
+    @Test("Sound by app is off unless turned on")
+    func offByDefault() throws {
+        let fresh = try JSONDecoder().decode(GeneralSettings.self, from: Data("{}".utf8))
+        #expect(!fresh.soundByAppEnabled)
+    }
+
     @Test("a wait for cancellation ends when cancelled")
     func untilCancelled() async {
         let waiter = Task { await AppVolumeController.untilCancelled() }

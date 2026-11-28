@@ -1171,6 +1171,10 @@ public struct GeneralSettings: Sendable, Codable, Equatable {
     /// `AppVolumeController` that there is nothing to run. Kept so the choice
     /// survives a restart and is applied when the app next plays.
     public var appVolumes: [String: Int]
+    /// Sound by app as a whole. Off, the default, nothing about it runs: no list, no
+    /// listener, no tap, and no permission asked. The volumes above are kept for when
+    /// it is turned on again.
+    public var soundByAppEnabled: Bool
 
     public init(updateInterval: TimeInterval = 2,
                 launchAtLogin: Bool = true,
@@ -1188,7 +1192,8 @@ public struct GeneralSettings: Sendable, Codable, Equatable {
                 keepAwakeUntil: Date? = nil,
                 keepAwakeLidClosed: Bool = false,
                 fanPercent: Int = 0,
-                appVolumes: [String: Int] = [:]) {
+                appVolumes: [String: Int] = [:],
+                soundByAppEnabled: Bool = false) {
         self.updateInterval = updateInterval
         self.launchAtLogin = launchAtLogin
         self.appearance = appearance
@@ -1206,6 +1211,7 @@ public struct GeneralSettings: Sendable, Codable, Equatable {
         self.keepAwakeLidClosed = keepAwakeLidClosed
         self.fanPercent = min(max(fanPercent, 0), 100)
         self.appVolumes = AppVolumeScale.sanitized(appVolumes)
+        self.soundByAppEnabled = soundByAppEnabled
     }
 
     public static let allowedIntervals: [TimeInterval] = [0.5, 1, 2, 3, 5, 10, 30]
@@ -1214,7 +1220,7 @@ public struct GeneralSettings: Sendable, Codable, Equatable {
         case updateInterval, launchAtLogin, appearance, temperatureUnit, networkRateUnit
         case byteUnitStyle, showsPercentSign, throttlesWhenOccluded, pausesOnLowPower, livePanel
         case fetchesPublicIP, showsDockIcon, keepAwake, keepAwakeUntil, keepAwakeLidClosed, fanPercent
-        case appVolumes
+        case appVolumes, soundByAppEnabled
     }
 
     /// Read, never written: 0.2.4 stored the fans as an on/off switch.
@@ -1243,6 +1249,7 @@ public struct GeneralSettings: Sendable, Codable, Equatable {
         let wasMaximum = legacy.value(.fansMaximum, or: false)
         fanPercent = min(max(c.value(.fanPercent, or: wasMaximum ? 100 : 0), 0), 100)
         appVolumes = AppVolumeScale.sanitized(c.value(.appVolumes, or: [:]))
+        soundByAppEnabled = c.value(.soundByAppEnabled, or: false)
     }
 }
 

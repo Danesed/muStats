@@ -92,6 +92,10 @@ public final class AppVolumeController {
 
     /// Nothing of this exists in Core Audio: no listener, no tap, no pending work.
     /// What the tests hold the "costs nothing when off" promise to.
+    /// Sound by app is switched on in the settings.
+    public var enabled: Bool { settings.settings.general.soundByAppEnabled }
+    private var wasEnabled = false
+
     var isIdle: Bool {
         listListener == nil && restartListener == nil && processListeners.isEmpty
             && deviceListener == nil && rateListener == nil && taps.isEmpty
@@ -102,16 +106,22 @@ public final class AppVolumeController {
 
     public func start() {
         guard Self.isSupported else { return }
+        wasEnabled = enabled
         // A volume kept from the last run is applied when its app next plays; the
         // permission is asked about only if there is such a volume.
-        if !settings.settings.general.appVolumes.isEmpty { refreshPermission() }
+        if enabled, !settings.settings.general.appVolumes.isEmpty { refreshPermission() }
         reconcile()
         let changes = settings.changes
         observationTask = Task { @MainActor [weak self] in
             for await _ in changes {
                 guard let self else { return }
                 // Every settings change comes through here; only this one matters.
-                if self.settings.settings.general.appVolumes != self.volumes { self.reconcile() }
+                if self.settings.settings.general.appVolumes != self.volumes
+                    || self.enabled != self.wasEnabled {
+                    self.wasEnabled = self.enabled
+                    if self.enabled { self.refreshPermission() }
+                    self.reconcile()
+                }
             }
         }
     }
@@ -131,7 +141,7 @@ public final class AppVolumeController {
     /// cancelled, which SwiftUI does when the view goes. Nothing polls meanwhile:
     /// Core Audio says when a process appears, starts or stops.
     public func watchApps() async {
-        guard Self.isSupported else { return }
+        guard Self.isSupported, enabled else { return }
         viewers += 1
         refreshPermission()
         reconcile()
@@ -237,8 +247,10 @@ public final class AppVolumeController {
     private func reconcile() {
         reconcileQueued = false
         volumes = settings.settings.general.appVolumes
-        let armed = !volumes.isEmpty && permission == .granted
-        let listing = viewers > 0
+        // The switch is above everything: off, every tap and listener goes, whatever
+        // the table holds or whoever is looking.
+        let armed = enabled && !volumes.isEmpty && permission == .granted
+        let listing = enabled && viewers > 0
         guard Self.isSupported, armed || listing else {
             standDown()
             return

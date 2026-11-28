@@ -19,8 +19,6 @@ struct SoundTool: View {
     /// Whether the panel is on screen. See `PanelTools.live`.
     var live = true
 
-    /// Nil until the user opens or shuts it by hand.
-    @State private var opened: Bool?
 
     /// `MUSTATS_RENDER_SOUND=1`: two apps playing and one set earlier, now silent.
     /// The volumes that go with them are set in `OffscreenRenderer`.
@@ -39,26 +37,23 @@ struct SoundTool: View {
     }
 
     private var volumes: [String: Int] { settings.settings.general.appVolumes }
-    private var isOpen: Bool { opened ?? (sample != nil || !volumes.isEmpty) }
+    /// The tool's own switch. Off, it is one line and costs nothing: no list is read,
+    /// no listener runs, no app is tapped. The renderer's sample shows it on.
+    private var isOn: Bool { sample != nil || settings.settings.general.soundByAppEnabled }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Design.Space.s) {
-            Button {
-                opened = !isOpen
-            } label: {
-                ToolReadout(title: "Sound by app",
-                            value: Self.summary(volumes.count),
-                            lit: !volumes.isEmpty) {
-                    Image(systemName: "chevron.right")
-                        .font(Design.Text.micro.weight(.semibold))
-                        .foregroundStyle(Design.Palette.tertiaryText)
-                        .rotationEffect(.degrees(isOpen ? 90 : 0))
-                }
-                .contentShape(Rectangle())
+            ToolReadout(title: "Sound by app",
+                        value: isOn ? Self.summary(volumes.count) : String(localized: "Off"),
+                        lit: isOn && !volumes.isEmpty) {
+                Toggle("Sound by app", isOn: Binding(
+                    get: { isOn },
+                    set: { on in settings.update { $0.general.soundByAppEnabled = on } }))
+                    .toggleStyle(.switch)
+                    .controlSize(.mini)
+                    .labelsHidden()
             }
-            .buttonStyle(.plain)
-            .accessibilityValue(Text(verbatim: Self.summary(volumes.count)))
-            if isOpen {
+            if isOn {
                 SoundAppList(settings: settings, sound: sound,
                              apps: sample ?? sound?.apps ?? [],
                              denied: sample != nil && Self.renderDenied)
@@ -66,13 +61,10 @@ struct SoundTool: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .contain)
-        // Fixed once it has been seen open, so that Reset all, which empties the
-        // settings, does not shut it under the pointer.
-        .onAppear { if opened == nil, isOpen { opened = true } }
-        // The list is read while it is open in a panel that is on screen. Shut, or
-        // behind a closed panel, the task is cancelled and the listeners go with it.
-        .task(id: live && isOpen) {
-            guard live, isOpen else { return }
+        // The list is read while the tool is on in a panel that is on screen. Off,
+        // or behind a closed panel, the task is cancelled and the listeners go with it.
+        .task(id: live && isOn) {
+            guard live, isOn else { return }
             await sound?.watchApps()
         }
     }
