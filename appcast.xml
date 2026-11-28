@@ -6,6 +6,25 @@
         <description>μStats releases.</description>
         <language>en</language>
         <item>
+            <title>0.2.4</title>
+            <sparkle:version>8</sparkle:version>
+            <sparkle:shortVersionString>0.2.4</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <pubDate>Sat, 28 Nov 2026 00:24:47 +0000</pubDate>
+            <sparkle:fullReleaseNotesLink>https://github.com/Danesed/muStats/blob/main/CHANGELOG.md</sparkle:fullReleaseNotesLink>
+            <description sparkle:format="markdown">### New
+
+- A Tools tab in the panel, for what μStats does rather than what it measures.
+- Keep the Mac awake: one switch holds both the Mac and the display awake until you turn it off, and stays on across a restart of μStats.
+- Fans at full speed, on Apple silicon: every fan at its own maximum, back to automatic when you turn it off or quit μStats. It needs a small helper that runs as root, installed only when you choose Set Up and removable with Remove Helper. The panel shows each fan's speed and mode as the hardware reports them.
+
+### Improved
+
+- The Now, Today, Chip and Tools selector is as wide as its words, so four tabs no longer fill the top of the panel.
+</description>
+            <enclosure url="https://github.com/Danesed/muStats/releases/download/v0.2.4/muStats.dmg" sparkle:edSignature="y5Uj0n1ae2PLxL2u3mnmJWSQ1MFfl1cGxUiawbX8t7o1jBdVo5RdKq2+j7qU2D7RKZu27niWEmPNOCJMCNHpBQ==" length="9793654" type="application/octet-stream" />
+        </item>
+        <item>
             <title>0.2.3</title>
             <sparkle:version>7</sparkle:version>
             <sparkle:shortVersionString>0.2.3</sparkle:shortVersionString>
