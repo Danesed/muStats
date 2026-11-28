@@ -1229,6 +1229,14 @@ public struct GeneralSettings: Sendable, Codable, Equatable {
     /// the other being Sparkle's update check, which keeps its own preference.
     public var fetchesPublicIP: Bool
     public var showsDockIcon: Bool
+    /// The coffee-cup session: system and display held awake until the cup is
+    /// clicked empty again. Survives a restart, which a terminal `caffeinate`
+    /// never could.
+    public var keepAwake: Bool
+    /// Every fan at its own maximum, through the root helper: session state, kept
+    /// here so a restart picks the intention back up. The helper hands control
+    /// back to the system the moment its last client goes away.
+    public var fansMaximum: Bool
 
     public init(updateInterval: TimeInterval = 2,
                 launchAtLogin: Bool = true,
@@ -1241,7 +1249,9 @@ public struct GeneralSettings: Sendable, Codable, Equatable {
                 pausesOnLowPower: Bool = false,
                 livePanel: Bool = true,
                 fetchesPublicIP: Bool = false,
-                showsDockIcon: Bool = false) {
+                showsDockIcon: Bool = false,
+                keepAwake: Bool = false,
+                fansMaximum: Bool = false) {
         self.updateInterval = updateInterval
         self.launchAtLogin = launchAtLogin
         self.appearance = appearance
@@ -1254,6 +1264,8 @@ public struct GeneralSettings: Sendable, Codable, Equatable {
         self.livePanel = livePanel
         self.fetchesPublicIP = fetchesPublicIP
         self.showsDockIcon = showsDockIcon
+        self.keepAwake = keepAwake
+        self.fansMaximum = fansMaximum
     }
 
     public static let allowedIntervals: [TimeInterval] = [0.5, 1, 2, 3, 5, 10, 30]
@@ -1261,7 +1273,7 @@ public struct GeneralSettings: Sendable, Codable, Equatable {
     private enum CodingKeys: String, CodingKey {
         case updateInterval, launchAtLogin, appearance, temperatureUnit, networkRateUnit
         case byteUnitStyle, showsPercentSign, throttlesWhenOccluded, pausesOnLowPower, livePanel
-        case fetchesPublicIP, showsDockIcon
+        case fetchesPublicIP, showsDockIcon, keepAwake, fansMaximum
     }
 
     public init(from decoder: Decoder) throws {
@@ -1278,6 +1290,8 @@ public struct GeneralSettings: Sendable, Codable, Equatable {
         livePanel = c.value(.livePanel, or: true)
         fetchesPublicIP = c.value(.fetchesPublicIP, or: false)
         showsDockIcon = c.value(.showsDockIcon, or: false)
+        keepAwake = c.value(.keepAwake, or: false)
+        fansMaximum = c.value(.fansMaximum, or: false)
     }
 }
 

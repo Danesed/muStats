@@ -24,6 +24,13 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APP/Contents/Framewor
 
 cp "$BIN_DIR/muStats" "$APP/Contents/MacOS/muStats"
 
+# The fan helper travels inside the bundle, uninstalled: copying it into
+# /Library/PrivilegedHelperTools is the one privileged step, and it happens only
+# when the user asks for fan control in the Tools tab.
+if [ -f "$BIN_DIR/MuStatsFanHelper" ]; then
+  cp "$BIN_DIR/MuStatsFanHelper" "$APP/Contents/Resources/MuStatsFanHelper"
+fi
+
 # SwiftPM's swiftbuild backend (the default from Xcode 27) links with the deployment
 # target as the SDK version, so the binary claims it was built against macOS 14.
 # AppKit reads that claim to decide whether the app gets the current system design or

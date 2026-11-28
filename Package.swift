@@ -47,6 +47,17 @@ let package = Package(
         // entry, so it links nothing of the app's and keeps the extension small.
         // `NSExtensionMain` is the entry every app extension needs; without it macOS
         // registers the widget but never launches it.
+        // The root helper the fan toggle talks to. Kept tiny and self-contained on
+        // purpose: everything it does is in its one file, it links nothing of the
+        // app's, and auditing the whole of what runs as root is a five minute read.
+        // Never shipped in the workflow of the app itself — Scripts/build.sh copies
+        // it into the bundle's Resources, and the one privileged install copies it
+        // out of there.
+        .executableTarget(
+            name: "MuStatsFanHelper",
+            swiftSettings: [.swiftLanguageMode(.v5)],
+            linkerSettings: [.linkedFramework("IOKit")]
+        ),
         .executableTarget(
             name: "MuStatsWidgets",
             swiftSettings: [.swiftLanguageMode(.v5)],

@@ -19,6 +19,7 @@ public final class PanelController: NSObject, NSWindowDelegate {
 
     private let engine: MetricsEngine
     private let settings: SettingsStore
+    private let powerTools: PowerTools?
     /// Absent in the offscreen renderer. The panel's update row is drawn from it.
     private let updates: SoftwareUpdater?
     /// Internal rather than private so tests can assert on the window this
@@ -79,10 +80,12 @@ public final class PanelController: NSObject, NSWindowDelegate {
     /// it sooner if the system reports memory pressure.
     private static let windowReleaseDelay: Duration = .seconds(30)
 
-    public init(engine: MetricsEngine, settings: SettingsStore, updates: SoftwareUpdater? = nil) {
+    public init(engine: MetricsEngine, settings: SettingsStore, updates: SoftwareUpdater? = nil,
+                powerTools: PowerTools? = nil) {
         self.engine = engine
         self.settings = settings
         self.updates = updates
+        self.powerTools = powerTools
         super.init()
     }
 
@@ -332,7 +335,7 @@ public final class PanelController: NSObject, NSWindowDelegate {
             self?.toggleModule(module)
         }
         let root = PanelRootView(engine: engine, settings: settings, updates: updates,
-                                 layout: layout)
+                                 layout: layout, powerTools: powerTools)
             .environment(\.panelActions, PanelActions(
                 openSettings: { [weak self] in self?.onRequestSettings?() },
                 quit: { [weak self] in self?.onRequestQuit?() },

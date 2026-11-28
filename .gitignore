@@ -36,3 +36,4 @@ package-lock.json
 
 # Output of Scripts/site.sh.
 _site/
+docs/experiments/

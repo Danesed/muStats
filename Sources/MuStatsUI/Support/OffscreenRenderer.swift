@@ -288,6 +288,7 @@ private struct PanelPreviewHost: View {
                 switch ProcessInfo.processInfo.environment["MUSTATS_RENDER_TAB"] {
                 case "today": return .today
                 case "chip": return .chip
+                case "tools": return .tools
                 default: return .now
                 }
             }())

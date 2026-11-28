@@ -43,19 +43,23 @@ public struct PanelRootView: View {
     private let updates: SoftwareUpdater?
     /// Absent in renderers and previews, where disclosure writes settings directly.
     private let layout: PanelLayoutState?
+    /// Absent in the offscreen renderer: no assertions, no fan helper.
+    private let powerTools: PowerTools?
 
     public init(engine: MetricsEngine, settings: SettingsStore, updates: SoftwareUpdater? = nil) {
         self.engine = engine
         self.settings = settings
         self.updates = updates
         self.layout = nil
+        self.powerTools = nil
     }
 
     init(engine: MetricsEngine, settings: SettingsStore, updates: SoftwareUpdater?,
-         layout: PanelLayoutState) {
+         layout: PanelLayoutState, powerTools: PowerTools? = nil) {
         self.engine = engine
         self.settings = settings
         self.updates = updates
+        self.powerTools = powerTools
         self.layout = layout
     }
 
@@ -88,6 +92,11 @@ public struct PanelRootView: View {
                             }
                             .panelCard()
                             .padding(.top, Design.Space.s)
+                        } else if shownTab == .tools {
+                            PanelTools(settings: settings, powerTools: powerTools,
+                                       sampleFans: powerTools == nil ? PanelTools.renderSample : nil)
+                                .panelCard()
+                                .padding(.top, Design.Space.s)
                         } else {
                             let captionColumnWidth = captionColumnWidth
                             let nameColumnWidth = nameColumnWidth
@@ -178,6 +187,7 @@ public struct PanelRootView: View {
         var tabs: [PanelTab] = [.now]
         if settings.settings.panel.showsToday { tabs.append(.today) }
         if settings.settings.panel.showsLiveChip { tabs.append(.chip) }
+        tabs.append(.tools)
         return tabs
     }
 
@@ -318,13 +328,14 @@ public struct PanelRootView: View {
 }
 
 enum PanelTab: Hashable {
-    case now, today, chip
+    case now, today, chip, tools
 
     var title: String {
         switch self {
         case .now: return "Now"
         case .today: return "Today"
         case .chip: return "Chip"
+        case .tools: return "Tools"
         }
     }
 }
@@ -469,8 +480,10 @@ struct PanelHeaderView: View {
     var body: some View {
         ZStack {
             if tabs.count > 1 {
+                // As wide as its words: a fixed width per tab filled the header once
+                // there were four of them.
                 PanelTabSelector(selection: $tab, tabs: tabs)
-                    .frame(width: CGFloat(tabs.count) * 80)
+                    .fixedSize()
             }
             HStack(spacing: Design.Space.xs) {
                 if isStale {
@@ -569,7 +582,8 @@ struct PanelTabSelector: View {
                         .font(.system(size: 11, weight: selected ? .semibold : .medium))
                         .foregroundStyle(selected ? Color.white : Design.Palette.primaryText)
                         .lineLimit(1)
-                        .frame(maxWidth: .infinity, minHeight: 20)
+                        .padding(.horizontal, Design.Space.m + 2)
+                        .frame(minWidth: 44, minHeight: 20)
                         .background {
                             if selected {
                                 RoundedRectangle(cornerRadius: 6, style: .continuous)

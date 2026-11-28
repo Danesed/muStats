@@ -69,6 +69,9 @@ public enum Design {
         public static let tertiaryText = Color(nsColor: .tertiaryLabelColor)
         public static let quaternaryText = Color(nsColor: .quaternaryLabelColor)
         public static let separator = Color(nsColor: .separatorColor)
+        /// A problem the user can act on: a failed install, a helper that does not
+        /// answer. The system's orange, so it follows dark mode and increased contrast.
+        public static let warning = Color(nsColor: .systemOrange)
 
         /// Selection. The user's system accent, always:
         /// this is the colour every other Mac app on their screen is selecting with,

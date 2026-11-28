@@ -19,6 +19,7 @@ final class AppCoordinator {
     private let updater: SoftwareUpdater
     private let updateAnnouncer: UpdateAnnouncer
     private let widgetBridge: WidgetBridge
+    private let powerTools: PowerTools
     /// Set from `MUSTATS_DEMO`: the app runs on fixture data for screenshots.
     private let demo: OffscreenRenderer.Scenario?
 
@@ -63,7 +64,9 @@ final class AppCoordinator {
         self.engine = engine
         self.updater = updater
         self.statusItem = StatusItemController(engine: engine, settings: store)
-        self.panel = PanelController(engine: engine, settings: store, updates: updater)
+        self.powerTools = PowerTools(settings: store)
+        self.panel = PanelController(engine: engine, settings: store, updates: updater,
+                                     powerTools: powerTools)
         self.settingsWindow = SettingsWindowController(engine: engine, settings: store,
                                                       updater: updater, authority: authority)
         self.thresholdMonitor = ThresholdMonitor(engine: engine, settings: store, authority: authority)
@@ -108,6 +111,7 @@ final class AppCoordinator {
         }
         engine.systemUpdate = SystemUpdateRecord.noteLaunch()
         engine.start()
+        powerTools.start()
         thresholdMonitor.start()
         hotKeys.start()
         // Sparkle schedules its own checks from here, once a week, and shows its window
@@ -162,6 +166,7 @@ final class AppCoordinator {
         thresholdMonitor.stop()
         engine.stop()
         statusItem.remove()
+        powerTools.stop()
         settingsStore.flush()
     }
 
