@@ -1,4 +1,5 @@
 import Foundation
+import IOKit.ps
 import Observation
 
 /// Owns the on-demand power tools: the keep-awake session and the fan override.
@@ -19,11 +20,29 @@ public final class PowerTools {
     private var expiryTask: Task<Void, Never>?
     private var expiryDate: Date?
     private var thermalObserver: NSObjectProtocol?
+    /// What the helper was last told about the lid, so a settings echo is not a command.
+    private var lidCommanded = false
+    /// The battery check while lid-closed mode is held: once a minute, and only then.
+    private var lidWatch: Task<Void, Never>?
 
     /// Whether the awake assertions are really held — which is the setting, honestly
     /// reported: a session the power manager refuses reverts the setting rather than
     /// leaving the slider showing a Mac that will still sleep.
     public private(set) var keepAwakeActive = false
+
+    // MARK: Lid closed
+
+    /// Whether the helper is really holding sleep off with the lid closed: the
+    /// switch is the intention, this is what the helper last confirmed.
+    public private(set) var lidClosedActive = false
+    /// Why lid-closed mode stopped by itself, in words the row can show: low
+    /// battery, heat, or a helper that refused. Cleared when it is turned on again.
+    public private(set) var lidClosedNotice: String?
+    /// Lid-closed mode needs the root helper, on every Mac (fans need Apple silicon
+    /// as well, this does not).
+    public var lidClosedNeedsHelper: Bool { !fanHelperInstalled || fanHelperOutdated }
+    /// The battery level at or under which lid-closed mode ends on battery power.
+    public static let lidClosedBatteryFloor = 20
 
     // MARK: Fans
 
@@ -38,7 +57,13 @@ public final class PowerTools {
     public private(set) var fanBusy = false
     /// The installed helper is the 0.2.4 one, which knows only "max" and "auto": the
     /// slider needs it set up again.
-    public private(set) var fanHelperOutdated = false
+    public var fanHelperOutdated: Bool { helperSpeaksOldProtocol || helperDiffersFromBundle }
+    /// The helper answered a command of this version with "unknown command", or
+    /// reported no fan range: the 0.2.4 or 0.2.5 one.
+    private var helperSpeaksOldProtocol = false
+    /// The installed binary is not the one inside this app. Catches a helper that
+    /// speaks the same protocol but carries a fixed bug, which the protocol cannot.
+    private var helperDiffersFromBundle = false
     /// What the helper was last told, so a settings echo doesn't re-command it.
     private var fanCommanded = 0
     /// One status request at a time, and none sooner than a second after the last:
@@ -65,10 +90,14 @@ public final class PowerTools {
         thermalObserver = NotificationCenter.default.addObserver(
             forName: ProcessInfo.thermalStateDidChangeNotification, object: nil, queue: .main
         ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.guardTemperature() }
+            MainActor.assumeIsolated {
+                self?.guardTemperature()
+                self?.guardLid()
+            }
         }
         // A Mac already hot at launch never posts the change: look once now.
         guardTemperature()
+        guardLid()
     }
 
     public func stop() {
@@ -79,13 +108,101 @@ public final class PowerTools {
         if let thermalObserver { NotificationCenter.default.removeObserver(thermalObserver) }
         thermalObserver = nil
         keeper.stop()
-        // The fan override needs no closing action: the helper watches its clients,
-        // and this process exiting closes the last of them.
+        lidWatch?.cancel()
+        lidWatch = nil
+        // The fan override and the lid hold need no closing action: the helper
+        // watches its clients, and this process exiting closes the last of them.
     }
 
     private func apply() {
         applyKeepAwake()
+        applyLid()
         applyFans()
+    }
+
+    // MARK: Lid closed
+
+    /// Held only while a keep-awake session is on, the switch is on and the helper
+    /// is there: a session that ends, by its timer or by hand, gives sleep back too.
+    private func applyLid() {
+        let general = settings.settings.general
+        let wanted = general.keepAwake && general.keepAwakeLidClosed && !lidClosedNeedsHelper
+        guard wanted != lidCommanded else { return }
+        if wanted {
+            if let reason = lidStopReason() {
+                stopLid(because: reason)
+                return
+            }
+            lidClosedNotice = nil
+        }
+        lidCommanded = wanted
+        fanClient.setLidHold(wanted) { [weak self] result in
+            guard let self else { return }
+            switch result {
+            case .success:
+                if self.lidClosedActive != wanted { self.lidClosedActive = wanted }
+            case .failure(let error):
+                let words = Self.describe(error)
+                if words.contains("unknown command") { self.helperSpeaksOldProtocol = true }
+                self.lidCommanded = false
+                self.lidClosedActive = false
+                if wanted {
+                    self.lidClosedNotice = self.fanHelperOutdated
+                        ? String(localized: "This helper is from an older μStats. Update it to keep the Mac awake with the lid closed.")
+                        : words
+                    self.settings.update { $0.general.keepAwakeLidClosed = false }
+                }
+            }
+        }
+        lidWatch?.cancel()
+        lidWatch = nil
+        if wanted {
+            lidWatch = Task { @MainActor [weak self] in
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .seconds(60))
+                    self?.guardLid()
+                }
+            }
+        }
+    }
+
+    /// The two reasons lid-closed mode ends by itself: a battery nearly empty with no
+    /// charger, and a Mac running hot. In a bag, either one is a Mac that should sleep.
+    private func lidStopReason() -> String? {
+        let thermal = ProcessInfo.processInfo.thermalState
+        if thermal == .serious || thermal == .critical {
+            return String(localized: "The Mac got hot, so it can sleep with the lid closed again.")
+        }
+        if let battery = Self.batteryOnBattery(), battery <= Self.lidClosedBatteryFloor {
+            return String(localized: "The battery reached \(battery)%, so the Mac can sleep with the lid closed again.")
+        }
+        return nil
+    }
+
+    private func guardLid() {
+        guard lidCommanded, let reason = lidStopReason() else { return }
+        stopLid(because: reason)
+    }
+
+    private func stopLid(because reason: String) {
+        lidClosedNotice = reason
+        settings.update { $0.general.keepAwakeLidClosed = false }
+    }
+
+    /// The battery level while running on battery, nil on a charger or a Mac
+    /// without a battery. A charger means there is no floor to reach.
+    private static func batteryOnBattery() -> Int? {
+        guard let blob = IOPSCopyPowerSourcesInfo()?.takeRetainedValue(),
+              let type = IOPSGetProvidingPowerSourceType(blob)?.takeUnretainedValue() as String?,
+              type == kIOPSBatteryPowerValue,
+              let list = IOPSCopyPowerSourcesList(blob)?.takeRetainedValue() as? [CFTypeRef] else { return nil }
+        for source in list {
+            guard let info = IOPSGetPowerSourceDescription(blob, source)?.takeUnretainedValue() as? [String: Any],
+                  let current = info[kIOPSCurrentCapacityKey] as? Int,
+                  let maximum = info[kIOPSMaxCapacityKey] as? Int, maximum > 0 else { continue }
+            return current * 100 / maximum
+        }
+        return nil
     }
 
     // MARK: Keep awake
@@ -151,7 +268,7 @@ public final class PowerTools {
                 self.refreshFanStatus(force: true)
             case .failure(let error):
                 let words = Self.describe(error)
-                if words.contains("unknown command") { self.fanHelperOutdated = true }
+                if words.contains("unknown command") { self.helperSpeaksOldProtocol = true }
                 self.fanError = self.fanHelperOutdated
                     ? String(localized: "This fan helper is from an older μStats. Update it to use the slider.")
                     : words
@@ -197,9 +314,12 @@ public final class PowerTools {
             switch result {
             case .success(let status):
                 if self.fanStatus != status { self.fanStatus = status }
+                if self.lidCommanded, self.lidClosedActive != status.lidHeld {
+                    self.lidClosedActive = status.lidHeld
+                }
                 // A helper that reports no range is the 0.2.4 one.
                 let outdated = status.fans.contains { $0.maxRPM == nil }
-                if self.fanHelperOutdated != outdated { self.fanHelperOutdated = outdated }
+                if self.helperSpeaksOldProtocol != outdated { self.helperSpeaksOldProtocol = outdated }
                 if let error = status.error, self.fanError != error { self.fanError = error }
             case .failure(let error):
                 if self.fanStatus != nil { self.fanStatus = nil }
@@ -256,6 +376,16 @@ public final class PowerTools {
     public func checkFanHelper() {
         let onDisk = Self.helperOnDisk()
         if onDisk != fanHelperInstalled { fanHelperInstalled = onDisk }
+        let differs = onDisk && Self.installedHelperDiffers()
+        if differs != helperDiffersFromBundle { helperDiffersFromBundle = differs }
+    }
+
+    /// Byte for byte against the copy inside the app. Some 150 KB read, and only when
+    /// the Tools tab or pane opens or after an install, never on a timer.
+    private static func installedHelperDiffers() -> Bool {
+        guard let bundled = Bundle.main.path(forResource: "MuStatsFanHelper", ofType: nil) else { return false }
+        return !FileManager.default.contentsEqual(atPath: bundled,
+                                                  andPath: "/Library/PrivilegedHelperTools/muStatsFanHelper")
     }
 
     private static func helperOnDisk() -> Bool {
@@ -267,7 +397,11 @@ public final class PowerTools {
             self?.checkFanHelper()
             if case .installed = outcome {
                 self?.fanError = nil
-                self?.fanHelperOutdated = false
+                self?.helperSpeaksOldProtocol = false
+                self?.checkFanHelper()
+                // A switch turned on before the helper existed takes effect now.
+                self?.lidCommanded = false
+                self?.applyLid()
             }
             completion(outcome)
         }
@@ -284,7 +418,13 @@ public final class PowerTools {
                 self?.fanError = nil
                 // Nobody is left to hold the fans: the slider must say so too.
                 self?.fanCommanded = 0
-                self?.fanHelperOutdated = false
+                self?.helperSpeaksOldProtocol = false
+                self?.checkFanHelper()
+                self?.lidCommanded = false
+                self?.lidClosedActive = false
+                if self?.settings.settings.general.keepAwakeLidClosed == true {
+                    self?.settings.update { $0.general.keepAwakeLidClosed = false }
+                }
                 if self?.settings.settings.general.fanPercent != 0 {
                     self?.settings.update { $0.general.fanPercent = 0 }
                 }

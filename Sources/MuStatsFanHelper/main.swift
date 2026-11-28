@@ -6,7 +6,8 @@ import IOKit
 // the firmware; no entitlement changes that).
 //
 // Installed as a LaunchDaemon by the app, which talks to it over a unix socket.
-// The protocol is deliberately narrow: "set N", "max", "auto", "status", "ping".
+// The protocol is deliberately narrow: "set N", "max", "auto", "lid 1", "lid 0",
+// "status", "ping".
 // The one number it takes is a share, 1 to 100, of each fan's own range between the
 // minimum and maximum the fan reports: no RPM from anyone, so no client can ask a fan
 // for a speed it was not built for. There is no "write this SMC key" command and
@@ -275,6 +276,82 @@ final class FanControl {
     }
 }
 
+// MARK: - Lid closed
+
+/// Holds sleep off so a MacBook keeps running with its lid closed.
+///
+/// Closing the lid is forced sleep: power assertions do not stop it, `pmset
+/// disablesleep 1` does. That setting is persistent and system-wide, so it is
+/// owned the way the fans are: by the connection. When the last client goes, or the
+/// helper starts and finds its own marker from a run that died, sleep comes back.
+/// The marker file is how the helper tells its own setting from another app's
+/// (Amphetamine, a terminal): it never clears a `disablesleep` it did not set.
+final class LidControl {
+    private let marker = "/var/run/muStats-lid"
+    private(set) var held = false
+
+    @discardableResult
+    func hold() -> String? {
+        if held { return nil }
+        // pmset's exit status cannot be trusted (it exits 0 after "must be run as
+        // root"), so the setting is read back: held means the system says so.
+        guard pmset(["disablesleep", "1"]), sleepDisabled else {
+            // Whatever pmset did, sleep is given back: a hold this helper cannot
+            // confirm is a hold nobody would ever release.
+            _ = pmset(["disablesleep", "0"])
+            return "macOS did not disable sleep"
+        }
+        FileManager.default.createFile(atPath: marker, contents: nil)
+        held = true
+        return nil
+    }
+
+    func release() {
+        guard held || FileManager.default.fileExists(atPath: marker) else { return }
+        _ = pmset(["disablesleep", "0"])
+        // The marker goes only once sleep is back, so a release that failed is
+        // tried again by the next start.
+        if !sleepDisabled { try? FileManager.default.removeItem(atPath: marker) }
+        held = false
+    }
+
+    func releaseIfLeftOver() {
+        if FileManager.default.fileExists(atPath: marker) { release() }
+    }
+
+    /// The system's own answer, not ours: `SleepDisabled 1` in `pmset -g`.
+    var sleepDisabled: Bool {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/pmset")
+        process.arguments = ["-g"]
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        guard (try? process.run()) != nil else { return false }
+        let text = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        process.waitUntilExit()
+        return Self.sleepDisabled(inPmsetOutput: text)
+    }
+
+    /// pmset separates the name from the value with tabs, not spaces: " SleepDisabled\t\t1".
+    /// Split on any whitespace, or the line never matches and a hold that worked
+    /// reads as one that failed.
+    static func sleepDisabled(inPmsetOutput text: String) -> Bool {
+        text.split(separator: "\n").contains { line in
+            let parts = line.split(whereSeparator: { $0.isWhitespace })
+            return parts.first == "SleepDisabled" && parts.last == "1"
+        }
+    }
+
+    private func pmset(_ arguments: [String]) -> Bool {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/pmset")
+        process.arguments = ["-a"] + arguments
+        guard (try? process.run()) != nil else { return false }
+        process.waitUntilExit()
+        return process.terminationStatus == 0
+    }
+}
+
 // MARK: - Install
 
 /// Self-installation, run once with administrator privileges through the app:
@@ -357,6 +434,9 @@ func uninstallSelf() -> Int32 {
     bootout.arguments = ["bootout", "system/\(label)"]
     try? bootout.run()
     bootout.waitUntilExit()
+    // bootout stops the daemon without a word to it: a sleep hold it had placed is
+    // given back here, the one moment root still has a hand on it.
+    LidControl().releaseIfLeftOver()
     for path in [plistPath, binary, "/var/run/muStats-fanhelper.sock"] {
         try? FileManager.default.removeItem(atPath: path)
     }
@@ -377,24 +457,23 @@ if CommandLine.arguments.contains("--uninstall") {
 // it must never do: manual mode latches, and nobody would be left to release it.
 signal(SIGPIPE, SIG_IGN)
 
-#if !arch(arm64)
-// The target and maximum are written as Apple Silicon's little-endian floats. An
+let control = FanControl()
+// Fans are optional: the helper also holds sleep off with the lid closed, which every
+// Mac can do, so a Mac it cannot drive the fans of still gets a helper.
+#if arch(arm64)
+let fansAvailable = control.setup()
+#else
+// The target and maximum are written as Apple silicon's little-endian floats. An
 // Intel SMC stores them as fpe2 fixed point, and a float written there is a wrong
 // speed, not an error. Until that format is written and tested, no fan is touched.
-FileHandle.standardError.write("muStatsFanHelper: fan control is for Apple silicon only\n".data(using: .utf8)!)
-exit(0)
+let fansAvailable = false
 #endif
-
-let control = FanControl()
-guard control.setup() else {
-    // A Mac without fans (a MacBook Air) is not a failure to retry: exit cleanly,
-    // and the plist's KeepAlive, which restarts only unsuccessful exits, lets it be.
-    FileHandle.standardError.write("muStatsFanHelper: no controllable fans on this machine\n".data(using: .utf8)!)
-    exit(0)
-}
-// No client can be engaged yet. A fan still in manual mode was left by a previous
-// run of this daemon that died while engaged, and nobody else will release it.
-control.releaseIfLatched()
+// No client can be engaged yet. A fan still in manual mode, or sleep still disabled
+// by this helper, was left by a previous run that died while holding it, and nobody
+// else will release it.
+if fansAvailable { control.releaseIfLatched() }
+let lid = LidControl()
+lid.releaseIfLeftOver()
 
 unlink(socketPath)
 let listenFD = socket(AF_UNIX, SOCK_STREAM, 0)
@@ -437,6 +516,7 @@ func handle(_ line: String, fd: Int32) -> String {
     // nothing else. Anything outside that is refused, not clamped, so a client bug
     // shows as an error instead of an unexpected speed.
     if line.hasPrefix("set ") {
+        guard fansAvailable else { return "error this Mac has no fans the helper can drive" }
         guard let share = Int(line.dropFirst(4)), (1...100).contains(share) else {
             return "error the speed must be a share from 1 to 100"
         }
@@ -445,20 +525,35 @@ func handle(_ line: String, fd: Int32) -> String {
         return "ok"
     }
     switch line {
+    // "lid 1" holds sleep off with the lid closed; "lid 0" gives sleep back.
+    case "lid 1":
+        if let error = lid.hold() { return "error \(error)" }
+        return "ok"
+    case "lid 0":
+        lid.release()
+        return "ok"
     case "max":
+        guard fansAvailable else { return "error this Mac has no fans the helper can drive" }
         if control.percent == 100 { return "ok" }
         if let error = control.engage(share: 100) { return "error \(error)" }
         return "ok"
     case "auto":
-        control.releaseAuto()
+        if fansAvailable { control.releaseAuto() }
         return "ok"
     case "status":
-        return control.status()
+        let fans = fansAvailable ? control.status() : "state auto"
+        return fans + "\nlid \(lid.held && lid.sleepDisabled ? 1 : 0)"
     case "ping":
         return "ok"
     default:
         return "error unknown command"
     }
+}
+
+/// Nobody is left to want anything held: fans to the system, sleep back on.
+func releaseEverything() {
+    if control.engaged { control.releaseAuto() }
+    lid.release()
 }
 
 func send(_ fd: Int32, _ text: String) {
@@ -504,9 +599,7 @@ while true {
                 close(fd)
                 clients.remove(fd)
                 buffers.removeValue(forKey: fd)
-                if clients.isEmpty, control.engaged {
-                    control.releaseAuto()
-                }
+                if clients.isEmpty { releaseEverything() }
                 continue
             }
             buffers[fd, default: Data()].append(contentsOf: chunk[0..<count])
@@ -516,7 +609,7 @@ while true {
                 close(fd)
                 clients.remove(fd)
                 buffers.removeValue(forKey: fd)
-                if clients.isEmpty, control.engaged { control.releaseAuto() }
+                if clients.isEmpty { releaseEverything() }
                 continue
             }
             // Commands are newline-terminated; a response ends with a lone "." line,

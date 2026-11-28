@@ -34,12 +34,15 @@ public struct FanStatus: Sendable, Equatable {
     public var percent: Int
     public var fans: [Fan]
     public var error: String?
+    /// Whether the helper holds sleep off with the lid closed, as the system reports it.
+    public var lidHeld: Bool
     public var engaged: Bool { percent > 0 }
 
-    public init(percent: Int, fans: [Fan], error: String? = nil) {
+    public init(percent: Int, fans: [Fan], error: String? = nil, lidHeld: Bool = false) {
         self.percent = percent
         self.fans = fans
         self.error = error
+        self.lidHeld = lidHeld
     }
 }
 
@@ -84,6 +87,11 @@ public final class FanControlClient: @unchecked Sendable {
 
     /// Throws rather than returning bool: the panel distinguishes "the helper is not
     /// there" from "the helper refused", and they read as different sentences.
+    /// Hold sleep off with the lid closed, or give sleep back.
+    public func setLidHold(_ on: Bool, completion: @escaping @MainActor (Result<Void, Error>) -> Void) {
+        command(on ? "lid 1" : "lid 0") { completion($0.flatMap(Self.acknowledged)) }
+    }
+
     /// Hold every fan at `share` of its range, or give the fans back with 0.
     public func setShare(_ share: Int, completion: @escaping @MainActor (Result<Void, Error>) -> Void) {
         let line = share <= 0 ? "auto" : "set \(min(share, 100))"
@@ -229,6 +237,7 @@ public final class FanControlClient: @unchecked Sendable {
     /// "state max" and three-field fan lines are what a 0.2.4 helper sends.
     static func parseStatus(_ text: String) -> FanStatus? {
         var percent = 0
+        var lidHeld = false
         var error: String?
         var fans: [FanStatus.Fan] = []
         var sawState = false
@@ -243,6 +252,8 @@ public final class FanControlClient: @unchecked Sendable {
                 case "set": percent = parts.count > 2 ? Int(parts[2]) ?? 0 : 0
                 default: percent = 0
                 }
+            case "lid":
+                lidHeld = parts.dropFirst().first == "1"
             case "error":
                 error = parts.dropFirst().joined(separator: " ")
             default:
@@ -255,6 +266,6 @@ public final class FanControlClient: @unchecked Sendable {
             }
         }
         guard sawState else { return nil }
-        return FanStatus(percent: percent, fans: fans, error: error)
+        return FanStatus(percent: percent, fans: fans, error: error, lidHeld: lidHeld)
     }
 }

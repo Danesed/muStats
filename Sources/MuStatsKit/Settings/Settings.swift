@@ -1144,6 +1144,10 @@ public struct GeneralSettings: Sendable, Codable, Equatable {
     /// When the session ends by itself. Nil with `keepAwake` on is "Always". A date
     /// already past at launch ends the session there.
     public var keepAwakeUntil: Date?
+    /// Keep the session going with the lid closed too. Closing the lid is forced
+    /// sleep, which no power assertion can stop: this goes through the root helper
+    /// (`pmset disablesleep`), and only while a keep-awake session is on.
+    public var keepAwakeLidClosed: Bool
     /// The fans' speed through the root helper, as a share of each fan's own range:
     /// 0 gives the fans to macOS, 100 is every fan at its maximum. Kept here so a
     /// restart picks the intention back up; the helper hands control back to the
@@ -1164,6 +1168,7 @@ public struct GeneralSettings: Sendable, Codable, Equatable {
                 showsDockIcon: Bool = false,
                 keepAwake: Bool = false,
                 keepAwakeUntil: Date? = nil,
+                keepAwakeLidClosed: Bool = false,
                 fanPercent: Int = 0) {
         self.updateInterval = updateInterval
         self.launchAtLogin = launchAtLogin
@@ -1179,6 +1184,7 @@ public struct GeneralSettings: Sendable, Codable, Equatable {
         self.showsDockIcon = showsDockIcon
         self.keepAwake = keepAwake
         self.keepAwakeUntil = keepAwakeUntil
+        self.keepAwakeLidClosed = keepAwakeLidClosed
         self.fanPercent = min(max(fanPercent, 0), 100)
     }
 
@@ -1187,7 +1193,7 @@ public struct GeneralSettings: Sendable, Codable, Equatable {
     private enum CodingKeys: String, CodingKey {
         case updateInterval, launchAtLogin, appearance, temperatureUnit, networkRateUnit
         case byteUnitStyle, showsPercentSign, throttlesWhenOccluded, pausesOnLowPower, livePanel
-        case fetchesPublicIP, showsDockIcon, keepAwake, keepAwakeUntil, fanPercent
+        case fetchesPublicIP, showsDockIcon, keepAwake, keepAwakeUntil, keepAwakeLidClosed, fanPercent
     }
 
     /// Read, never written: 0.2.4 stored the fans as an on/off switch.
@@ -1211,6 +1217,7 @@ public struct GeneralSettings: Sendable, Codable, Equatable {
         showsDockIcon = c.value(.showsDockIcon, or: false)
         keepAwake = c.value(.keepAwake, or: false)
         keepAwakeUntil = c.value(.keepAwakeUntil, or: nil as Date?)
+        keepAwakeLidClosed = c.value(.keepAwakeLidClosed, or: false)
         let legacy = try decoder.container(keyedBy: LegacyKeys.self)
         let wasMaximum = legacy.value(.fansMaximum, or: false)
         fanPercent = min(max(c.value(.fanPercent, or: wasMaximum ? 100 : 0), 0), 100)

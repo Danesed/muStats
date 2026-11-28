@@ -105,6 +105,7 @@ public final class SettingsStore {
                 // The tools' switches live in General; resetting Tools turns them off.
                 s.general.keepAwake = false
                 s.general.keepAwakeUntil = nil
+                s.general.keepAwakeLidClosed = false
                 s.general.fanPercent = 0
             }
         }

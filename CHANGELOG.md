@@ -4,6 +4,27 @@ Each release has up to three groups: New, Improved and Fixed. `Scripts/appcast.p
 this file, so the update window and this page always say the same thing. Keep the
 headings exactly as they are below.
 
+## 0.2.6
+
+### New
+
+- Keep the Mac awake can go on with the lid closed. The Mac keeps running shut, even in
+  a bag, and stops on its own at 20% battery or when it gets hot. It needs the helper,
+  which now works on every Mac, Intel included.
+
+### Improved
+
+- Tools has a new look: each tool is a lever on a printed scale, with Always and Auto
+  in their own pocket, the end time shown while you drag, and less height.
+- Tools and its Settings pane are in Italian.
+- μStats offers Update Helper whenever the installed helper is not the one it carries,
+  so a fixed helper always reaches you.
+
+### Fixed
+
+- A helper that could not confirm it had turned sleep off now turns it back on, so the
+  Mac never stays unable to sleep.
+
 ## 0.2.5
 
 ### New

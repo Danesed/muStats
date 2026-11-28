@@ -74,4 +74,28 @@ struct PowerToolsTests {
         #expect(settings.general.keepAwake)
     }
 
+
+    @Test("the helper's lid line reports whether sleep is held off")
+    func parsesLid() throws {
+        let held = try #require(FanControlClient.parseStatus("state auto\nlid 1"))
+        #expect(held.lidHeld)
+        #expect(held.fans.isEmpty)
+        let free = try #require(FanControlClient.parseStatus("state set 40\nfan0 2604 1 1200 4710\nlid 0"))
+        #expect(!free.lidHeld)
+        #expect(free.percent == 40)
+        // The 0.2.5 helper sends no lid line: nothing is held.
+        let old = try #require(FanControlClient.parseStatus("state auto\nfan0 1700 3 1200 4710"))
+        #expect(!old.lidHeld)
+    }
+
+    @Test("lid-closed mode is off unless chosen, and survives a round trip")
+    func lidSetting() throws {
+        let fresh = try JSONDecoder().decode(GeneralSettings.self, from: Data("{}".utf8))
+        #expect(!fresh.keepAwakeLidClosed)
+        var chosen = fresh
+        chosen.keepAwakeLidClosed = true
+        let back = try JSONDecoder().decode(GeneralSettings.self, from: JSONEncoder().encode(chosen))
+        #expect(back.keepAwakeLidClosed)
+    }
+
 }
