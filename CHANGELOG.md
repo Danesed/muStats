@@ -4,6 +4,23 @@ Each release has up to three groups: New, Improved and Fixed. `Scripts/appcast.p
 this file, so the update window and this page always say the same thing. Keep the
 headings exactly as they are below.
 
+## 0.2.4
+
+### New
+
+- A Tools tab in the panel, for what μStats does rather than what it measures.
+- Keep the Mac awake: one switch holds both the Mac and the display awake until you turn
+  it off, and stays on across a restart of μStats.
+- Fans at full speed, on Apple silicon: every fan at its own maximum, back to automatic
+  when you turn it off or quit μStats. It needs a small helper that runs as root,
+  installed only when you choose Set Up and removable with Remove Helper. The panel shows
+  each fan's speed and mode as the hardware reports them.
+
+### Improved
+
+- The Now, Today, Chip and Tools selector is as wide as its words, so four tabs no
+  longer fill the top of the panel.
+
 ## 0.2.3
 
 ### Improved
