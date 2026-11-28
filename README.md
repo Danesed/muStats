@@ -69,8 +69,19 @@ please [open an issue](https://github.com/Danesed/muStats/issues) and say how it
   modules lit by their real load.
 - **Alerts:** notifications for CPU, memory pressure, temperature, battery and disk,
   sent only when a condition lasts, with a cooldown.
-- **Tools:** keep the Mac awake, and on Apple silicon set every fan to full speed
-  through a small helper you install once. A tab in the panel, which you can hide.
+- **Tools:** a tab in the panel, which you can hide.
+  - Keep the Mac awake from 15 minutes to Always, with the lid closed too. It stops on
+    its own at 20% battery or when the Mac gets hot.
+  - Fan speed from Auto to Max, on Apple silicon.
+  - Sound by app: one lever per app that is playing, from Mute to 100%. Off by default,
+    and with it off nothing runs.
+  - The fans and the lid-closed mode go through a small helper you install once with
+    your password and can remove at any time. Sound by app asks once for the System
+    Audio Recording permission; the sound is never recorded.
+  - A small pill in the menu bar for each tool that is on.
+- **Act on the culprit:** quit or force quit an app from its row, or move it to the
+  efficiency cores to cut heat and fan noise without quitting it. System processes and
+  other users' processes are left alone.
 - **Command line:** `mustats status`, `mustats top`, JSON output for scripts.
 - **Languages:** English and Italian.
 
@@ -99,6 +110,11 @@ readouts.
 Icon with text, time left and the battery indicator:
 
 <img src="docs/screenshots/menubar-icons.png" alt="Temperature, fan speed, disk free and uptime with icons, battery time left and battery indicator" height="37">
+
+The pills of the tools that are on, here keep awake with the lid closed and 2h 59 left,
+and the fans at 40%:
+
+<img src="docs/screenshots/menubar-tools.png" alt="Tool pills: keep awake with the lid closed, 2h 59 left, and the fans at 40%" height="37">
 
 Available metrics: CPU usage, temperature and frequency; memory usage and pressure; GPU;
 network up, down or both; disk activity, free space and usage; battery charge, time
@@ -130,6 +146,22 @@ left and power draw; fan speed; uptime.
 <tr>
 <td valign="top">
 
+**Tools**
+
+<img src="docs/screenshots/panel-tools.png" alt="Tools: keep awake with 2h 43m left, fans at 40%, two apps with their own volume" width="380">
+
+</td>
+<td valign="top">
+
+**Quit or move to the efficiency cores**
+
+<img src="docs/screenshots/panel-actions.png" alt="Top Processes asking before it force quits Xcode, Chrome on the efficiency cores" width="380">
+
+</td>
+</tr>
+<tr>
+<td valign="top">
+
 **Menu bar settings**
 
 <img src="docs/screenshots/settings-menubar.png" alt="Menu Bar settings with ring pickers and a live preview" width="420">
@@ -139,7 +171,7 @@ left and power draw; fan speed; uptime.
 
 **Tools settings**
 
-<img src="docs/screenshots/settings-tools.png" alt="Tools settings: keep the Mac awake and fans at full speed" width="420">
+<img src="docs/screenshots/settings-tools.png" alt="Tools settings: keep awake with a timer, the fan speed, and sound by app" width="420">
 
 </td>
 </tr>

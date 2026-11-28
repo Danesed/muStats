@@ -390,6 +390,8 @@ enum PreviewEngine {
         // and Podcasts muted; `denied` adds the line shown without the permission.
         if ProcessInfo.processInfo.environment["MUSTATS_RENDER_SOUND"] != nil {
             settings.general.appVolumes = ["com.apple.Safari": 60, "com.apple.podcasts": 0]
+            // The list shows only with the tool on: draw the switch as it would be.
+            settings.general.soundByAppEnabled = true
         }
     }
 
