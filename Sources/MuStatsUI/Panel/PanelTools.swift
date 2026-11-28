@@ -8,10 +8,9 @@ import MuStatsKit
 /// for me". Everything here is on-demand: a tool that is off costs no sampling, no
 /// helper, no redraws.
 ///
-/// Every tool is one `ToolRow`: a symbol, a short name and its one control on the
-/// first line, then what the tool is doing now, in a sentence that has the whole
-/// width of the card. The control never shares its line with a paragraph, which is
-/// what squeezed the text into a narrow column between the icon and the switch.
+/// Every tool is one `ToolRow`: a symbol, its name and what it is doing now on the
+/// first line, then its one slider across the whole width of the card, then a short
+/// sentence. The slider is the whole control: no switch beside it saying the same.
 struct PanelTools: View {
     let settings: SettingsStore
     /// Absent in the offscreen renderer, which holds no assertions and talks to no
@@ -20,13 +19,17 @@ struct PanelTools: View {
     /// Renderer only (`MUSTATS_RENDER_FANS=1`): readings to draw the installed state
     /// without a helper, so the site and the reviews can see it.
     var sampleFans: FanStatus?
+    /// Whether the panel is on screen. A closed panel's views live on for up to 30
+    /// seconds before the window is released, and nothing here should run for them:
+    /// no fan polls, no countdown redraws.
+    var live = true
 
-    /// `MUSTATS_RENDER_FANS=1`: two fans as the helper would report them at rest.
+    /// `MUSTATS_RENDER_FANS=1`: two fans as the helper reports them at 40%.
     static var renderSample: FanStatus? {
         guard ProcessInfo.processInfo.environment["MUSTATS_RENDER_FANS"] != nil else { return nil }
-        return FanStatus(engaged: false, fans: [
-            .init(index: 0, rpm: 1723, mode: 3),
-            .init(index: 1, rpm: 1801, mode: 3),
+        return FanStatus(percent: 40, fans: [
+            .init(index: 0, rpm: 2604, mode: 1, minRPM: 1200, maxRPM: 4710),
+            .init(index: 1, rpm: 2742, mode: 1, minRPM: 1300, maxRPM: 4980),
         ])
     }
 
@@ -40,12 +43,15 @@ struct PanelTools: View {
 
     @State private var working = false
     @State private var installError: String?
+    /// The stop under the finger while a slider is dragged, shown in the row's status.
+    @State private var awakePreview: Int?
+    @State private var fanPreview: Int?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Design.Space.m) {
+        VStack(alignment: .leading, spacing: Design.Space.l) {
             keepAwake
-            // Fan control writes Apple Silicon's format only (see the helper), so an
-            // Intel Mac is not offered a switch that cannot work.
+            // Fan control writes Apple silicon's format only (see the helper), so an
+            // Intel Mac is not offered a slider that cannot work.
             if Self.fanControlSupported {
                 Rectangle()
                     .fill(Design.Palette.separator)
@@ -56,38 +62,46 @@ struct PanelTools: View {
         .padding(.horizontal, Design.Space.m)
         .padding(.vertical, Design.Space.m)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .task {
-            // The fan readings are live only while someone is looking at them: polled
-            // here, in the view's lifetime, never on a timer of the object's.
-            guard Self.fanControlSupported, let powerTools else { return }
-            powerTools.checkFanHelper()
-            while !Task.isCancelled {
-                // Nothing to ask without a helper; the check is a flag, not a call.
-                if powerTools.fanHelperInstalled { powerTools.refreshFanStatus() }
-                try? await Task.sleep(for: .seconds(3))
-            }
+        // The fan readings are live only while someone is looking at them: the loop
+        // ends when the panel closes and starts again when it opens.
+        .task(id: live) {
+            guard live, Self.fanControlSupported else { return }
+            await powerTools?.watchFans()
         }
     }
 
     // MARK: Keep awake
 
+    /// Redrawn once a second only while a timed session runs, so the thumb walks back
+    /// as the time goes; Off and Always draw once and stay.
+    @ViewBuilder
     private var keepAwake: some View {
-        let on = settings.settings.general.keepAwake
-        return ToolRow(symbol: on ? "cup.and.saucer.fill" : "cup.and.saucer",
-                       active: on,
+        let general = settings.settings.general
+        // One TimelineView in every state, its period long when nothing counts down:
+        // two branches would rebuild the slider, and lose the drag, the moment a
+        // preview starts.
+        let counting = live && general.keepAwake && general.keepAwakeUntil != nil && awakePreview == nil
+        TimelineView(.periodic(from: .now, by: counting ? 1 : 3600)) { context in
+            keepAwakeRow(now: context.date)
+        }
+    }
+
+    private func keepAwakeRow(now: Date) -> some View {
+        let general = settings.settings.general
+        let status = awakePreview.map(KeepAwakeScale.name) ?? KeepAwakeScale.status(general, now: now)
+        return ToolRow(symbol: general.keepAwake ? "cup.and.saucer.fill" : "cup.and.saucer",
+                       active: general.keepAwake,
                        title: "Keep the Mac awake",
-                       caption: on
-                           ? String(localized: "Display and Mac stay on until you turn this off.")
-                           : String(localized: "The Mac sleeps as usual when idle.")) {
-            Toggle("Keep the Mac awake", isOn: Binding(
-                get: { settings.settings.general.keepAwake },
-                set: { value in settings.update { $0.general.keepAwake = value } }
-            ))
-            .labelsHidden()
-            .toggleStyle(.switch)
-            .controlSize(.mini)
-        } detail: {
-            EmptyView()
+                       status: status,
+                       caption: general.keepAwake
+                           ? String(localized: "The Mac and its display stay on.")
+                           : String(localized: "Drag to choose how long. All the way right is Always.")) {
+            StopSlider(count: KeepAwakeScale.count,
+                       position: KeepAwakeScale.position(general, now: now),
+                       label: "Keep the Mac awake",
+                       valueText: KeepAwakeScale.name,
+                       onPreview: { awakePreview = $0 },
+                       onCommit: { KeepAwakeScale.apply($0, to: settings) })
         }
     }
 
@@ -96,64 +110,45 @@ struct PanelTools: View {
     @ViewBuilder
     private var fans: some View {
         if let sampleFans {
-            fansInstalled(status: sampleFans, busy: false, error: nil, tools: nil)
+            fanRow(status: sampleFans, busy: false, error: nil, tools: nil, ready: true, outdated: false)
         } else if let tools = powerTools, tools.fanHelperInstalled {
-            fansInstalled(status: tools.fanStatus, busy: tools.fanBusy, error: tools.fanError, tools: tools)
+            fanRow(status: tools.fanStatus, busy: tools.fanBusy, error: tools.fanError, tools: tools,
+                   ready: !tools.fanHelperOutdated, outdated: tools.fanHelperOutdated)
         } else {
-            fansSetup(tools: powerTools)
+            fanRow(status: nil, busy: false, error: nil, tools: powerTools, ready: false, outdated: false)
         }
     }
 
-    /// Helper absent: fan control is a decision the user makes here, once, with one
-    /// password prompt, never something the app does on its own. What the helper is
-    /// and why it needs root is said in the open, because a password prompt with no
-    /// explanation is how malware behaves.
-    private func fansSetup(tools: PowerTools?) -> some View {
-        ToolRow(symbol: "fan",
-                active: false,
-                title: "Fans at full speed",
-                caption: String(localized: "Needs a small helper, installed once. Only root can set fan speed, so macOS asks for your password.")) {
-            if working {
-                ProgressView().controlSize(.small)
-            } else {
-                Button("Set Up…") { install(tools) }
-                    .controlSize(.small)
-                    .disabled(tools == nil)
-                    .help("The helper accepts four commands: max, auto, status and ping.")
+    private func fanRow(status: FanStatus?, busy: Bool, error: String?, tools: PowerTools?,
+                        ready: Bool, outdated: Bool) -> some View {
+        let share = sampleFans?.percent ?? settings.settings.general.fanPercent
+        let shown = fanPreview.map(FanScale.share) ?? share
+        return ToolRow(symbol: share > 0 ? "fan.fill" : "fan",
+                       active: share > 0,
+                       title: "Fans",
+                       status: ready ? FanScale.name(shown, status: status) : String(localized: "Not set up"),
+                       caption: fanCaption(share: share, busy: busy, ready: ready, outdated: outdated)) {
+            // No slider until there is a helper to carry it out: a greyed one would
+            // only repeat what the status and the sentence below already say.
+            if ready {
+                StopSlider(count: FanScale.count,
+                           position: FanScale.position(share),
+                           label: "Fan speed",
+                           valueText: { FanScale.name(FanScale.share($0), status: status) },
+                           onPreview: { fanPreview = $0 },
+                           onCommit: { stop in settings.update { $0.general.fanPercent = FanScale.share(stop) } })
+                    .disabled(busy)
             }
-        } detail: {
-            if let installError { WarningLine(text: installError) }
-        }
-    }
 
-    private func fansInstalled(status: FanStatus?, busy: Bool, error: String?,
-                               tools: PowerTools?) -> some View {
-        let on = settings.settings.general.fansMaximum
-        return ToolRow(symbol: on ? "fan.fill" : "fan",
-                       active: on,
-                       title: "Fans at full speed",
-                       caption: fanCaption(on: on, busy: busy)) {
-            if busy {
-                ProgressView().controlSize(.small)
-            } else {
-                Toggle("Fans at full speed", isOn: Binding(
-                    get: { settings.settings.general.fansMaximum },
-                    set: { value in settings.update { $0.general.fansMaximum = value } }
-                ))
-                .labelsHidden()
-                .toggleStyle(.switch)
-                .controlSize(.mini)
-            }
-        } detail: {
-            // What the hardware says, per fan: the switch is the intention, these
+            // What the hardware says, per fan: the slider is the intention, these
             // lines are the truth. The mode is the SMC's own byte.
-            if let status, !status.fans.isEmpty {
+            if ready, let status, !status.fans.isEmpty {
                 Grid(alignment: .leading, horizontalSpacing: Design.Space.l, verticalSpacing: Design.Space.xxs) {
                     ForEach(status.fans) { fan in
                         GridRow {
                             Text("Fan \(fan.index + 1)")
                                 .foregroundStyle(Design.Palette.secondaryText)
-                            Text(fan.rpm >= 0 ? "\(fan.rpm) rpm" : "–")
+                            Text(fan.rpm >= 0 ? "\(fan.rpm.formatted()) rpm" : "–")
                                 .font(Design.Text.caption.monospacedDigit())
                                 .foregroundStyle(Design.Palette.primaryText)
                                 .contentTransition(.numericText())
@@ -165,20 +160,33 @@ struct PanelTools: View {
                 }
                 .font(Design.Text.caption)
             }
+        } footer: {
             if let error { WarningLine(text: error) }
             if let installError { WarningLine(text: installError) }
-            // The exit door, small but present: a decision you cannot take back is
-            // not one. Removal asks for the password again, because the files are root's.
-            if working {
-                ProgressView().controlSize(.mini)
-            } else {
-                Button("Remove Helper…") { uninstall(tools) }
-                    .buttonStyle(.plain)
-                    .font(Design.Text.caption)
-                    .foregroundStyle(Design.Palette.accent)
-                    .disabled(tools == nil)
-                    .help("Unloads the helper and deletes it. macOS asks for your password.")
-            }
+            helperAction(tools: tools, installed: tools?.fanHelperInstalled ?? (sampleFans != nil),
+                         outdated: outdated)
+        }
+    }
+
+    /// Set Up when there is no helper, Update when it is the 0.2.4 one, and the small
+    /// exit door when it is current: a decision you cannot take back is not one.
+    /// Every one of them asks for the password, because the files are root's.
+    @ViewBuilder
+    private func helperAction(tools: PowerTools?, installed: Bool, outdated: Bool) -> some View {
+        if working {
+            ProgressView().controlSize(.small)
+        } else if !installed || outdated {
+            Button(outdated ? "Update Helper…" : "Set Up…") { install(tools) }
+                .controlSize(.small)
+                .disabled(tools == nil)
+                .help("The helper accepts a fan speed from 1 to 100%, auto and status. Nothing else.")
+        } else {
+            Button("Remove Helper…") { uninstall(tools) }
+                .buttonStyle(.plain)
+                .font(Design.Text.caption)
+                .foregroundStyle(Design.Palette.accent)
+                .disabled(tools == nil)
+                .help("Unloads the helper and deletes it. macOS asks for your password.")
         }
     }
 
@@ -188,12 +196,8 @@ struct PanelTools: View {
         installError = nil
         tools.installFanHelper { outcome in
             working = false
-            switch outcome {
-            case .installed: tools.refreshFanStatus()
-            case .cancelled: break
-            case .failed(let reason):
-                installError = reason.isEmpty ? String(localized: "The helper was not installed.") : reason
-            }
+            installError = outcome.failure(String(localized: "The helper was not installed."))
+            if case .installed = outcome { tools.refreshFanStatus() }
         }
     }
 
@@ -203,15 +207,15 @@ struct PanelTools: View {
         installError = nil
         tools.uninstallFanHelper { outcome in
             working = false
-            if case .failed(let reason) = outcome {
-                installError = reason.isEmpty ? String(localized: "The helper was not removed.") : reason
-            }
+            installError = outcome.failure(String(localized: "The helper was not removed."))
         }
     }
 
-    private func fanCaption(on: Bool, busy: Bool) -> String {
+    private func fanCaption(share: Int, busy: Bool, ready: Bool, outdated: Bool) -> String {
+        if outdated { return String(localized: "This helper is from an older μStats. Update it to use the slider.") }
+        if !ready { return String(localized: "Needs a small helper, installed once. Only root can set fan speed, so macOS asks for your password.") }
         if busy { return String(localized: "Taking the fans from the system. This can take up to 10 seconds.") }
-        if on { return String(localized: "Automatic again when you turn this off or quit μStats.") }
+        if share > 0 { return String(localized: "Back to Auto when you quit μStats, or if the Mac gets hot.") }
         return String(localized: "macOS sets the fan speed.")
     }
 
@@ -224,20 +228,34 @@ struct PanelTools: View {
     }
 }
 
-/// One tool: symbol, name and control on a line, then the state in full width.
-private struct ToolRow<Control: View, Detail: View>: View {
+/// One tool: symbol, name and status on a line; then its control across the whole
+/// width, a sentence, and whatever the tool needs below.
+private struct ToolRow<Control: View, Footer: View>: View {
     let symbol: String
     let active: Bool
     let title: String
+    let status: String
     let caption: String
-    @ViewBuilder var control: Control
-    @ViewBuilder var detail: Detail
+    let control: Control
+    let footer: Footer
 
-    /// The symbol's column, so the sentence below lines up with the name, not the icon.
+    init(symbol: String, active: Bool, title: String, status: String, caption: String,
+         @ViewBuilder control: () -> Control,
+         @ViewBuilder footer: () -> Footer = { EmptyView() }) {
+        self.symbol = symbol
+        self.active = active
+        self.title = title
+        self.status = status
+        self.caption = caption
+        self.control = control()
+        self.footer = footer()
+    }
+
+    /// The symbol's column, so the lines below line up with the name, not the icon.
     private static var symbolWidth: CGFloat { 18 }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Design.Space.xxs) {
+        VStack(alignment: .leading, spacing: Design.Space.xs) {
             HStack(spacing: Design.Space.s) {
                 Image(systemName: symbol)
                     .font(.system(size: 13, weight: .regular))
@@ -248,15 +266,19 @@ private struct ToolRow<Control: View, Detail: View>: View {
                     .foregroundStyle(Design.Palette.primaryText)
                     .lineLimit(1)
                 Spacer(minLength: Design.Space.m)
-                control
+                Text(verbatim: status)
+                    .font(Design.Text.value)
+                    .foregroundStyle(active ? Design.Palette.primaryText : Design.Palette.secondaryText)
+                    .lineLimit(1)
+                    .contentTransition(.numericText())
             }
-            .frame(minHeight: 22)
             VStack(alignment: .leading, spacing: Design.Space.xs) {
+                control
                 Text(verbatim: caption)
                     .font(Design.Text.caption)
                     .foregroundStyle(Design.Palette.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
-                detail
+                footer
             }
             .padding(.leading, Self.symbolWidth + Design.Space.s)
         }

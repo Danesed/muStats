@@ -8,8 +8,14 @@ headings exactly as they are below.
 
 ### New
 
-- Settings has a Tools pane: keep the Mac awake, and on Apple silicon set up or remove
-  the fan helper and turn full fan speed on or off.
+- Keep the Mac awake is a slider: 15 minutes to 8 hours, or Always at the far right.
+  It starts when you let go and counts down to the second, 2h 59m 59s, with the slider.
+- Fan speed is a slider too, on Apple silicon: Auto, 10% to 90% of each fan's range with
+  the speed it means in rpm, or Max at the far right. The fans go back to Auto when you
+  quit μStats or if the Mac gets hot. The fan helper from 0.2.4 needs Update Helper once.
+- On a Force Touch trackpad the sliders tick at every step and click at both ends.
+- Settings has a Tools pane with the same two sliders, and the fan helper's set up and
+  removal.
 - Panel > Tabs can hide the Tools tab. A tool you turned on stays on while the tab is
   hidden.
 

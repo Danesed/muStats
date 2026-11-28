@@ -94,7 +94,8 @@ public struct PanelRootView: View {
                             .padding(.top, Design.Space.s)
                         } else if shownTab == .tools {
                             PanelTools(settings: settings, powerTools: powerTools,
-                                       sampleFans: powerTools == nil ? PanelTools.renderSample : nil)
+                                       sampleFans: powerTools == nil ? PanelTools.renderSample : nil,
+                                       live: layout?.isPanelVisible ?? true)
                                 .panelCard()
                                 .padding(.top, Design.Space.s)
                         } else {

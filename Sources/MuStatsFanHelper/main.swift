@@ -6,9 +6,11 @@ import IOKit
 // the firmware; no entitlement changes that).
 //
 // Installed as a LaunchDaemon by the app, which talks to it over a unix socket.
-// The protocol is deliberately narrow — "max", "auto", "status", "ping" — and takes
-// no numbers from anyone: the RPM a fan is sent to is its own reported maximum and
-// nothing else. There is no "write this SMC key" command and there never will be.
+// The protocol is deliberately narrow: "set N", "max", "auto", "status", "ping".
+// The one number it takes is a share, 1 to 100, of each fan's own range between the
+// minimum and maximum the fan reports: no RPM from anyone, so no client can ask a fan
+// for a speed it was not built for. There is no "write this SMC key" command and
+// there never will be.
 //
 // Two safety properties shape everything below.
 //
@@ -119,6 +121,7 @@ struct Fan {
     let modeKey: String
     let targetKey: String
     let actualKey: String
+    let minRPM: Float
     let maxRPM: Float
 }
 
@@ -129,7 +132,9 @@ final class FanControl {
     private let smc = SMC()
     private(set) var fans: [Fan] = []
     private var ftstExists = false
-    private(set) var engaged = false
+    /// The share of each fan's range being held, 1 to 100; 0 is automatic.
+    private(set) var percent = 0
+    var engaged: Bool { percent > 0 }
     /// Set when the last engage attempt failed; read back by "status" so the app can
     /// say why instead of silently showing automatic.
     private(set) var lastError: String?
@@ -146,40 +151,56 @@ final class FanControl {
             guard let modeKey,
                   smc.keyExists("F\(i)Tg"),
                   let maxRPM = smc.readFloat("F\(i)Mx"), maxRPM > 0 else { continue }
+            // The minimum is optional: a fan that does not report one starts at 0.
+            let minRPM = min(max(smc.readFloat("F\(i)Mn") ?? 0, 0), maxRPM)
             found.append(Fan(index: i, modeKey: modeKey, targetKey: "F\(i)Tg",
-                             actualKey: "F\(i)Ac", maxRPM: maxRPM))
+                             actualKey: "F\(i)Ac", minRPM: minRPM, maxRPM: maxRPM))
         }
         fans = found
         return !found.isEmpty
     }
 
-    /// Manual mode on every fan at its own maximum. The order is load-bearing and
-    /// validated against real hardware by the fan control projects this follows:
+    /// The speed a fan is held at for the current share: its minimum plus that share
+    /// of the way to its maximum.
+    func target(_ fan: Fan) -> Float {
+        percent >= 100 ? fan.maxRPM : fan.minRPM + (fan.maxRPM - fan.minRPM) * Float(percent) / 100
+    }
+
+    /// Manual mode on every fan, at `share` of its range. The order is load-bearing
+    /// and validated against real hardware by the fan control projects this follows:
     /// mode before target, because the target key is an input only in manual mode,
-    /// and the Ftst unlock before the mode write when thermalmonitord is holding
-    /// the fans in system mode 3.
-    func engageMax() -> String? {
+    /// and the Ftst unlock before the mode write when thermalmonitord is holding the
+    /// fans in system mode 3. A fan that refuses sends every fan back to automatic:
+    /// half the fans held by hand and half by the system is a state nobody asked for.
+    func engage(share: Int) -> String? {
+        percent = min(max(share, 1), 100)
         for fan in fans {
-            if !writeManual(fan) {
-                return "the SMC refused manual mode for fan \(fan.index)"
+            if smc.readUInt8(fan.modeKey) != 1, !writeManual(fan) {
+                return fail("the SMC refused manual mode for fan \(fan.index)")
             }
-            if !smc.writeFloat(fan.targetKey, fan.maxRPM) {
-                return "the SMC refused the target for fan \(fan.index)"
+            if !smc.writeFloat(fan.targetKey, target(fan)) {
+                return fail("the SMC refused the speed for fan \(fan.index)")
             }
         }
         // Writes land asynchronously: verify after a short settle, with tolerance
         // because the firmware quantises the float it stores.
         usleep(400_000)
         for fan in fans {
+            let wanted = target(fan)
             guard let mode = smc.readUInt8(fan.modeKey), mode == 1,
-                  let target = smc.readFloat(fan.targetKey),
-                  abs(target - fan.maxRPM) <= max(2, fan.maxRPM * 0.02) else {
-                return "fan \(fan.index) did not take the override"
+                  let stored = smc.readFloat(fan.targetKey),
+                  abs(stored - wanted) <= max(2, fan.maxRPM * 0.02) else {
+                return fail("fan \(fan.index) did not take the speed")
             }
         }
-        engaged = true
         lastError = nil
         return nil
+    }
+
+    private func fail(_ message: String) -> String {
+        releaseAuto()
+        lastError = message
+        return message
     }
 
     private func writeManual(_ fan: Fan) -> Bool {
@@ -213,7 +234,7 @@ final class FanControl {
         if ftstExists, smc.readUInt8("Ftst") == 1 {
             _ = smc.writeUInt8("Ftst", 0)
         }
-        engaged = false
+        percent = 0
     }
 
     /// The two-second lease renewal. Mode and target are rewritten because the
@@ -228,8 +249,9 @@ final class FanControl {
             if smc.readUInt8(fan.modeKey) != 1 {
                 _ = writeManual(fan)
             }
-            if let target = smc.readFloat(fan.targetKey), abs(target - fan.maxRPM) > 1 {
-                _ = smc.writeFloat(fan.targetKey, fan.maxRPM)
+            let wanted = target(fan)
+            if let stored = smc.readFloat(fan.targetKey), abs(stored - wanted) > 1 {
+                _ = smc.writeFloat(fan.targetKey, wanted)
             }
         }
     }
@@ -242,12 +264,12 @@ final class FanControl {
     }
 
     func status() -> String {
-        var parts = [engaged ? "state max" : "state auto"]
+        var parts = [engaged ? "state set \(percent)" : "state auto"]
         if let lastError { parts.append("error \(lastError)") }
         for fan in fans {
             let rpm = smc.readFloat(fan.actualKey).map { Int($0.rounded()) } ?? -1
             let mode = smc.readUInt8(fan.modeKey) ?? 255
-            parts.append("fan\(fan.index) \(rpm) \(mode)")
+            parts.append("fan\(fan.index) \(rpm) \(mode) \(Int(fan.minRPM.rounded())) \(Int(fan.maxRPM.rounded()))")
         }
         return parts.joined(separator: "\n")
     }
@@ -411,12 +433,21 @@ var buffers: [Int32: Data] = [:]
 var lastReassert = Date.distantPast
 
 func handle(_ line: String, fd: Int32) -> String {
+    // "set N": the share of each fan's range, a whole number from 1 to 100 and
+    // nothing else. Anything outside that is refused, not clamped, so a client bug
+    // shows as an error instead of an unexpected speed.
+    if line.hasPrefix("set ") {
+        guard let share = Int(line.dropFirst(4)), (1...100).contains(share) else {
+            return "error the speed must be a share from 1 to 100"
+        }
+        if control.percent == share { return "ok" }
+        if let error = control.engage(share: share) { return "error \(error)" }
+        return "ok"
+    }
     switch line {
     case "max":
-        if control.engaged { return "ok" }
-        if let error = control.engageMax() {
-            return "error \(error)"
-        }
+        if control.percent == 100 { return "ok" }
+        if let error = control.engage(share: 100) { return "error \(error)" }
         return "ok"
     case "auto":
         control.releaseAuto()

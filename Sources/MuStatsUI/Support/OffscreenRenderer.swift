@@ -350,6 +350,17 @@ enum PreviewEngine {
         if ProcessInfo.processInfo.environment["MUSTATS_RINGS"] != nil {
             store.update { $0.menuBar.showsRings = true }
         }
+        // `MUSTATS_RENDER_AWAKE=83` renders a keep-awake session with 83 minutes left;
+        // `always` renders one with no end.
+        if let awake = ProcessInfo.processInfo.environment["MUSTATS_RENDER_AWAKE"] {
+            store.update {
+                $0.general.keepAwake = true
+                $0.general.keepAwakeUntil = Double(awake).map { Date().addingTimeInterval($0 * 60) }
+            }
+        }
+        if ProcessInfo.processInfo.environment["MUSTATS_RENDER_FANS"] != nil {
+            store.update { $0.general.fanPercent = 40 }
+        }
         storeCache[key] = store
         return store
     }

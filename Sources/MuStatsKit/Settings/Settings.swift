@@ -1138,14 +1138,17 @@ public struct GeneralSettings: Sendable, Codable, Equatable {
     /// the other being Sparkle's update check, which keeps its own preference.
     public var fetchesPublicIP: Bool
     public var showsDockIcon: Bool
-    /// The coffee-cup session: system and display held awake until the cup is
-    /// clicked empty again. Survives a restart, which a terminal `caffeinate`
-    /// never could.
+    /// The keep-awake session: system and display held awake. Survives a restart,
+    /// which a terminal `caffeinate` never could.
     public var keepAwake: Bool
-    /// Every fan at its own maximum, through the root helper: session state, kept
-    /// here so a restart picks the intention back up. The helper hands control
-    /// back to the system the moment its last client goes away.
-    public var fansMaximum: Bool
+    /// When the session ends by itself. Nil with `keepAwake` on is "Always". A date
+    /// already past at launch ends the session there.
+    public var keepAwakeUntil: Date?
+    /// The fans' speed through the root helper, as a share of each fan's own range:
+    /// 0 gives the fans to macOS, 100 is every fan at its maximum. Kept here so a
+    /// restart picks the intention back up; the helper hands control back to the
+    /// system the moment its last client goes away.
+    public var fanPercent: Int
 
     public init(updateInterval: TimeInterval = 2,
                 launchAtLogin: Bool = true,
@@ -1160,7 +1163,8 @@ public struct GeneralSettings: Sendable, Codable, Equatable {
                 fetchesPublicIP: Bool = false,
                 showsDockIcon: Bool = false,
                 keepAwake: Bool = false,
-                fansMaximum: Bool = false) {
+                keepAwakeUntil: Date? = nil,
+                fanPercent: Int = 0) {
         self.updateInterval = updateInterval
         self.launchAtLogin = launchAtLogin
         self.appearance = appearance
@@ -1174,7 +1178,8 @@ public struct GeneralSettings: Sendable, Codable, Equatable {
         self.fetchesPublicIP = fetchesPublicIP
         self.showsDockIcon = showsDockIcon
         self.keepAwake = keepAwake
-        self.fansMaximum = fansMaximum
+        self.keepAwakeUntil = keepAwakeUntil
+        self.fanPercent = min(max(fanPercent, 0), 100)
     }
 
     public static let allowedIntervals: [TimeInterval] = [0.5, 1, 2, 3, 5, 10, 30]
@@ -1182,7 +1187,12 @@ public struct GeneralSettings: Sendable, Codable, Equatable {
     private enum CodingKeys: String, CodingKey {
         case updateInterval, launchAtLogin, appearance, temperatureUnit, networkRateUnit
         case byteUnitStyle, showsPercentSign, throttlesWhenOccluded, pausesOnLowPower, livePanel
-        case fetchesPublicIP, showsDockIcon, keepAwake, fansMaximum
+        case fetchesPublicIP, showsDockIcon, keepAwake, keepAwakeUntil, fanPercent
+    }
+
+    /// Read, never written: 0.2.4 stored the fans as an on/off switch.
+    private enum LegacyKeys: String, CodingKey {
+        case fansMaximum
     }
 
     public init(from decoder: Decoder) throws {
@@ -1200,7 +1210,10 @@ public struct GeneralSettings: Sendable, Codable, Equatable {
         fetchesPublicIP = c.value(.fetchesPublicIP, or: false)
         showsDockIcon = c.value(.showsDockIcon, or: false)
         keepAwake = c.value(.keepAwake, or: false)
-        fansMaximum = c.value(.fansMaximum, or: false)
+        keepAwakeUntil = c.value(.keepAwakeUntil, or: nil as Date?)
+        let legacy = try decoder.container(keyedBy: LegacyKeys.self)
+        let wasMaximum = legacy.value(.fansMaximum, or: false)
+        fanPercent = min(max(c.value(.fanPercent, or: wasMaximum ? 100 : 0), 0), 100)
     }
 }
 

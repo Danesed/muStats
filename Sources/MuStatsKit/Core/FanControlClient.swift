@@ -8,21 +8,36 @@ public struct FanStatus: Sendable, Equatable {
         public var index: Int
         public var rpm: Int
         public var mode: Int
+        /// The fan's own range. Nil from the helper of μStats 0.2.4, which did not
+        /// report it, and the sign that the helper needs setting up again.
+        public var minRPM: Int?
+        public var maxRPM: Int?
         public var id: Int { index }
 
-        public init(index: Int, rpm: Int, mode: Int) {
+        public init(index: Int, rpm: Int, mode: Int, minRPM: Int? = nil, maxRPM: Int? = nil) {
             self.index = index
             self.rpm = rpm
             self.mode = mode
+            self.minRPM = minRPM
+            self.maxRPM = maxRPM
+        }
+
+        /// The speed the helper holds this fan at for `share` of its range.
+        public func rpm(atShare share: Int) -> Int? {
+            guard let minRPM, let maxRPM else { return nil }
+            if share >= 100 { return maxRPM }
+            return minRPM + (maxRPM - minRPM) * share / 100
         }
     }
 
-    public var engaged: Bool
+    /// The share of each fan's range the helper holds, 1 to 100; 0 is automatic.
+    public var percent: Int
     public var fans: [Fan]
     public var error: String?
+    public var engaged: Bool { percent > 0 }
 
-    public init(engaged: Bool, fans: [Fan], error: String? = nil) {
-        self.engaged = engaged
+    public init(percent: Int, fans: [Fan], error: String? = nil) {
+        self.percent = percent
         self.fans = fans
         self.error = error
     }
@@ -69,12 +84,10 @@ public final class FanControlClient: @unchecked Sendable {
 
     /// Throws rather than returning bool: the panel distinguishes "the helper is not
     /// there" from "the helper refused", and they read as different sentences.
-    public func engageMax(completion: @escaping @MainActor (Result<Void, Error>) -> Void) {
-        command("max") { completion($0.flatMap(Self.acknowledged)) }
-    }
-
-    public func releaseAuto(completion: @escaping @MainActor (Result<Void, Error>) -> Void) {
-        command("auto") { completion($0.flatMap(Self.acknowledged)) }
+    /// Hold every fan at `share` of its range, or give the fans back with 0.
+    public func setShare(_ share: Int, completion: @escaping @MainActor (Result<Void, Error>) -> Void) {
+        let line = share <= 0 ? "auto" : "set \(min(share, 100))"
+        command(line) { completion($0.flatMap(Self.acknowledged)) }
     }
 
     /// The helper's one-word success is "ok"; anything beginning "error" is the
@@ -212,9 +225,10 @@ public final class FanControlClient: @unchecked Sendable {
 
     // MARK: Parsing
 
-    /// The helper's status lines: "state max", "error …", "fan0 1723 1".
+    /// The helper's status lines: "state set 40", "error …", "fan0 1723 1 1200 4900".
+    /// "state max" and three-field fan lines are what a 0.2.4 helper sends.
     static func parseStatus(_ text: String) -> FanStatus? {
-        var engaged = false
+        var percent = 0
         var error: String?
         var fans: [FanStatus.Fan] = []
         var sawState = false
@@ -224,17 +238,23 @@ public final class FanControlClient: @unchecked Sendable {
             switch first {
             case "state":
                 sawState = true
-                engaged = parts.dropFirst().first == "max"
+                switch parts.dropFirst().first {
+                case "max": percent = 100
+                case "set": percent = parts.count > 2 ? Int(parts[2]) ?? 0 : 0
+                default: percent = 0
+                }
             case "error":
                 error = parts.dropFirst().joined(separator: " ")
             default:
                 if first.hasPrefix("fan"), let index = Int(first.dropFirst(3)),
                    parts.count >= 3, let rpm = Int(parts[1]), let mode = Int(parts[2]) {
-                    fans.append(FanStatus.Fan(index: index, rpm: rpm, mode: mode))
+                    let low = parts.count >= 5 ? Int(parts[3]) : nil
+                    let high = parts.count >= 5 ? Int(parts[4]) : nil
+                    fans.append(FanStatus.Fan(index: index, rpm: rpm, mode: mode, minRPM: low, maxRPM: high))
                 }
             }
         }
         guard sawState else { return nil }
-        return FanStatus(engaged: engaged, fans: fans, error: error)
+        return FanStatus(percent: percent, fans: fans, error: error)
     }
 }

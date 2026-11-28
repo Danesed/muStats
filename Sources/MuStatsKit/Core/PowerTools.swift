@@ -14,10 +14,15 @@ public final class PowerTools {
     private let keeper = KeepAwake()
     private let fanClient = FanControlClient()
     private var observationTask: Task<Void, Never>?
+    /// One sleep until the keep-awake session's end, replaced whenever the end
+    /// changes. Nothing polls: the session ends on this one wake-up.
+    private var expiryTask: Task<Void, Never>?
+    private var expiryDate: Date?
+    private var thermalObserver: NSObjectProtocol?
 
     /// Whether the awake assertions are really held — which is the setting, honestly
     /// reported: a session the power manager refuses reverts the setting rather than
-    /// leaving a full cup drawn over a Mac that will still sleep.
+    /// leaving the slider showing a Mac that will still sleep.
     public private(set) var keepAwakeActive = false
 
     // MARK: Fans
@@ -31,8 +36,15 @@ public final class PowerTools {
     /// A command is in flight: the first engagement takes seconds while
     /// thermalmonitord yields, and the row needs something to say meanwhile.
     public private(set) var fanBusy = false
-    /// What the helper was last told to do, so a settings echo doesn't re-command it.
-    private var fanCommandedMax = false
+    /// The installed helper is the 0.2.4 one, which knows only "max" and "auto": the
+    /// slider needs it set up again.
+    public private(set) var fanHelperOutdated = false
+    /// What the helper was last told, so a settings echo doesn't re-command it.
+    private var fanCommanded = 0
+    /// One status request at a time, and none sooner than a second after the last:
+    /// the panel and the Settings pane both watch, and the helper answers either.
+    private var statusInFlight = false
+    private var lastStatusRequest = ContinuousClock.now.advanced(by: .seconds(-60))
 
     public init(settings: SettingsStore) {
         self.settings = settings
@@ -48,11 +60,24 @@ public final class PowerTools {
                 self.apply()
             }
         }
+        // A Mac that is running hot gets its fans back. The notification costs
+        // nothing until the system's own thermal state changes.
+        thermalObserver = NotificationCenter.default.addObserver(
+            forName: ProcessInfo.thermalStateDidChangeNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.guardTemperature() }
+        }
+        // A Mac already hot at launch never posts the change: look once now.
+        guardTemperature()
     }
 
     public func stop() {
         observationTask?.cancel()
         observationTask = nil
+        expiryTask?.cancel()
+        expiryTask = nil
+        if let thermalObserver { NotificationCenter.default.removeObserver(thermalObserver) }
+        thermalObserver = nil
         keeper.stop()
         // The fan override needs no closing action: the helper watches its clients,
         // and this process exiting closes the last of them.
@@ -63,50 +88,93 @@ public final class PowerTools {
         applyFans()
     }
 
+    // MARK: Keep awake
+
     private func applyKeepAwake() {
-        let wanted = settings.settings.general.keepAwake
+        let general = settings.settings.general
+        // A session whose end has passed, at launch or while the Mac was asleep, ends
+        // here instead of holding the Mac for a moment it no longer wants.
+        if general.keepAwake, let until = general.keepAwakeUntil, until <= Date() {
+            settings.update {
+                $0.general.keepAwake = false
+                $0.general.keepAwakeUntil = nil
+            }
+            return
+        }
+        let wanted = general.keepAwake
         if wanted, !keeper.isActive {
             if !keeper.start() {
-                settings.update { $0.general.keepAwake = false }
+                settings.update {
+                    $0.general.keepAwake = false
+                    $0.general.keepAwakeUntil = nil
+                }
             }
         } else if !wanted, keeper.isActive {
             keeper.stop()
         }
-        keepAwakeActive = keeper.isActive
+        if keepAwakeActive != keeper.isActive { keepAwakeActive = keeper.isActive }
+        scheduleExpiry(wanted ? general.keepAwakeUntil : nil)
+    }
+
+    private func scheduleExpiry(_ until: Date?) {
+        guard until != expiryDate else { return }
+        expiryDate = until
+        expiryTask?.cancel()
+        guard let until else { expiryTask = nil; return }
+        expiryTask = Task { @MainActor [weak self] in
+            // The continuous clock keeps counting while the Mac sleeps, so a lid
+            // closed past the end still ends the session on wake.
+            try? await Task.sleep(for: .seconds(max(0, until.timeIntervalSinceNow)))
+            guard !Task.isCancelled, let self else { return }
+            self.expiryDate = nil
+            self.applyKeepAwake()
+        }
     }
 
     // MARK: Fan control
 
     private func applyFans() {
-        let wanted = settings.settings.general.fansMaximum
-        guard wanted != fanCommandedMax else { return }
-        fanCommandedMax = wanted
-        commandFans(max: wanted)
+        let wanted = settings.settings.general.fanPercent
+        guard wanted != fanCommanded else { return }
+        fanCommanded = wanted
+        commandFans(share: wanted)
     }
 
-    private func commandFans(max: Bool) {
+    private func commandFans(share: Int) {
         fanBusy = true
-        let finish = { [weak self] (result: Result<Void, Error>) in
+        fanClient.setShare(share) { [weak self] result in
             guard let self else { return }
             self.fanBusy = false
             switch result {
             case .success:
                 self.fanError = nil
-                self.refreshFanStatus()
+                self.refreshFanStatus(force: true)
             case .failure(let error):
-                self.fanError = Self.describe(error)
-                // The intention could not be carried out; don't pretend it was.
-                self.fanCommandedMax = !max
-                if self.settings.settings.general.fansMaximum == max {
-                    self.settings.update { $0.general.fansMaximum = !max }
+                let words = Self.describe(error)
+                if words.contains("unknown command") { self.fanHelperOutdated = true }
+                self.fanError = self.fanHelperOutdated
+                    ? String(localized: "This fan helper is from an older μStats. Update it to use the slider.")
+                    : words
+                // The intention could not be carried out: the helper has put every fan
+                // back to automatic, and the slider says so.
+                self.fanCommanded = 0
+                if self.settings.settings.general.fanPercent != 0 {
+                    self.settings.update { $0.general.fanPercent = 0 }
                 }
             }
         }
-        if max {
-            fanClient.engageMax(completion: finish)
-        } else {
-            fanClient.releaseAuto(completion: finish)
-        }
+    }
+
+    /// macOS reports the Mac running hot: a share below the maximum goes back to the
+    /// system, which raises the fans as far as the heat asks. The maximum stays, since
+    /// it is already all the cooling the fans have.
+    private func guardTemperature() {
+        let state = ProcessInfo.processInfo.thermalState
+        guard state == .serious || state == .critical else { return }
+        let share = settings.settings.general.fanPercent
+        guard share > 0, share < 100 else { return }
+        settings.update { $0.general.fanPercent = 0 }
+        fanError = String(localized: "The Mac got hot, so macOS controls the fans again.")
     }
 
     /// Ask the helper how things actually stand. Driven by the panel while the Tools
@@ -116,13 +184,22 @@ public final class PowerTools {
     /// Without the helper on disk there is nobody to ask, and nothing is sent. A
     /// reply equal to the last one changes nothing: an assignment would redraw the
     /// panel every three seconds for the same numbers.
-    public func refreshFanStatus() {
-        guard fanHelperInstalled else { return }
+    /// `force` skips the one-second spacing, for the reading right after a command:
+    /// the speed the user just chose should show at once, not on the next poll.
+    public func refreshFanStatus(force: Bool = false) {
+        guard fanHelperInstalled, !statusInFlight,
+              force || lastStatusRequest.duration(to: .now) >= .seconds(1) else { return }
+        statusInFlight = true
+        lastStatusRequest = .now
         fanClient.status { [weak self] result in
             guard let self else { return }
+            self.statusInFlight = false
             switch result {
             case .success(let status):
                 if self.fanStatus != status { self.fanStatus = status }
+                // A helper that reports no range is the 0.2.4 one.
+                let outdated = status.fans.contains { $0.maxRPM == nil }
+                if self.fanHelperOutdated != outdated { self.fanHelperOutdated = outdated }
                 if let error = status.error, self.fanError != error { self.fanError = error }
             case .failure(let error):
                 if self.fanStatus != nil { self.fanStatus = nil }
@@ -143,12 +220,30 @@ public final class PowerTools {
         }
     }
 
+    /// The fan readings for a view that is on screen: asked for every three seconds
+    /// until the calling task is cancelled, which SwiftUI does when the view goes.
+    /// Without a helper on disk the loop only waits.
+    public func watchFans() async {
+        checkFanHelper()
+        while !Task.isCancelled {
+            refreshFanStatus()
+            try? await Task.sleep(for: .seconds(3))
+        }
+    }
+
     // MARK: Helper installation
 
     public enum InstallOutcome {
         case installed
         case cancelled
         case failed(String)
+
+        /// What to show for this outcome: nothing for success or a cancelled password
+        /// prompt, the reason for a failure, or `fallback` when it came without one.
+        public func failure(_ fallback: String) -> String? {
+            guard case .failed(let reason) = self else { return nil }
+            return reason.isEmpty ? fallback : reason
+        }
     }
 
     /// Whether the helper is on the machine, regardless of whether it is answering:
@@ -170,7 +265,10 @@ public final class PowerTools {
     public func installFanHelper(completion: @escaping @MainActor (InstallOutcome) -> Void) {
         runPrivilegedHelperCommand("--install", missing: String(localized: "This build of μStats has no fan helper.")) { [weak self] outcome in
             self?.checkFanHelper()
-            if case .installed = outcome { self?.fanError = nil }
+            if case .installed = outcome {
+                self?.fanError = nil
+                self?.fanHelperOutdated = false
+            }
             completion(outcome)
         }
     }
@@ -184,10 +282,11 @@ public final class PowerTools {
             if case .installed = outcome {
                 self?.fanStatus = nil
                 self?.fanError = nil
-                // Nobody is left to hold the fans: the switch must say so too.
-                self?.fanCommandedMax = false
-                if self?.settings.settings.general.fansMaximum == true {
-                    self?.settings.update { $0.general.fansMaximum = false }
+                // Nobody is left to hold the fans: the slider must say so too.
+                self?.fanCommanded = 0
+                self?.fanHelperOutdated = false
+                if self?.settings.settings.general.fanPercent != 0 {
+                    self?.settings.update { $0.general.fanPercent = 0 }
                 }
             }
             completion(outcome)

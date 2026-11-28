@@ -7,10 +7,21 @@ struct PowerToolsTests {
 
     @Test("a status reply with two fans parses into state, rpm and mode")
     func parsesStatus() throws {
-        let status = try #require(FanControlClient.parseStatus("state max\nfan0 5800 1\nfan1 6100 1"))
-        #expect(status.engaged)
-        #expect(status.fans == [.init(index: 0, rpm: 5800, mode: 1), .init(index: 1, rpm: 6100, mode: 1)])
+        let status = try #require(FanControlClient.parseStatus("state set 40\nfan0 2604 1 1200 4710\nfan1 2742 1 1300 4980"))
+        #expect(status.percent == 40)
+        #expect(status.fans == [.init(index: 0, rpm: 2604, mode: 1, minRPM: 1200, maxRPM: 4710),
+                                .init(index: 1, rpm: 2742, mode: 1, minRPM: 1300, maxRPM: 4980)])
+        #expect(status.fans[0].rpm(atShare: 40) == 2604)
+        #expect(status.fans[0].rpm(atShare: 100) == 4710)
         #expect(status.error == nil)
+    }
+
+    @Test("a 0.2.4 helper's reply still parses, with no fan range")
+    func parsesOldStatus() throws {
+        let status = try #require(FanControlClient.parseStatus("state max\nfan0 5800 1"))
+        #expect(status.percent == 100)
+        #expect(status.fans[0].maxRPM == nil)
+        #expect(status.fans[0].rpm(atShare: 50) == nil)
     }
 
     @Test("the helper's error line survives with its spaces")
@@ -18,6 +29,16 @@ struct PowerToolsTests {
         let status = try #require(FanControlClient.parseStatus("state auto\nerror fan 0 did not take the override"))
         #expect(!status.engaged)
         #expect(status.error == "fan 0 did not take the override")
+    }
+
+    @Test("0.2.4's fans switch becomes the maximum share")
+    func migratesFansMaximum() throws {
+        let on = try JSONDecoder().decode(GeneralSettings.self, from: Data(#"{"fansMaximum":true}"#.utf8))
+        #expect(on.fanPercent == 100)
+        let off = try JSONDecoder().decode(GeneralSettings.self, from: Data("{}".utf8))
+        #expect(off.fanPercent == 0)
+        let clamped = try JSONDecoder().decode(GeneralSettings.self, from: Data(#"{"fanPercent":400}"#.utf8))
+        #expect(clamped.fanPercent == 100)
     }
 
     @Test("a reply without a state line is not a status")
