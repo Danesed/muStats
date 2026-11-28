@@ -6,6 +6,33 @@
         <description>μStats releases.</description>
         <language>en</language>
         <item>
+            <title>0.2.6</title>
+            <sparkle:version>10</sparkle:version>
+            <sparkle:shortVersionString>0.2.6</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <pubDate>Sat, 28 Nov 2026 12:39:52 +0000</pubDate>
+            <sparkle:fullReleaseNotesLink>https://github.com/Danesed/muStats/blob/main/CHANGELOG.md</sparkle:fullReleaseNotesLink>
+            <description sparkle:format="markdown">### New
+
+- Keep the Mac awake can go on with the lid closed. The Mac keeps running shut, even in a bag, and stops on its own at 20% battery or when it gets hot. It needs the helper, which now works on every Mac, Intel included.
+- The menu bar shows a small pill for each tool that is on: the cup with the time left (∞ for Always, filled with the lid closed) and the fan with its share. Settings &gt; Menu Bar &gt; Show active tools turns them off, and Icons in the tool pills leaves the text alone.
+- Top Processes can quit an app or a process, and force quit it after asking, from the row's menu or the button that appears on hover. System processes and other users' processes are left alone, and a reused process number is never signalled.
+- Move to Efficiency Cores, on the same menu, keeps a process running on the efficiency cores (background priority on Intel) to cut heat, fan noise and battery use. Every process moved goes back when μStats quits, or at the next launch after a crash.
+- Sound by app, in Tools: one lever per app that is playing, from Mute to 100%, kept for the next time that app plays. It has its own switch, off by default: off, nothing about it runs and no permission is asked. On, μStats handles an app's sound only while its lever is below 100%. A browser is one app, since its tabs share one sound. macOS 14.4 or later. macOS asks once for the System Audio Recording permission; the sound is never recorded.
+
+### Improved
+
+- Tools has a new look: each tool is a lever on a printed scale, with Always and Auto in their own pocket, the end time shown while you drag, and less height.
+- Tools and its Settings pane are in Italian.
+- μStats offers Update Helper whenever the installed helper is not the one it carries, so a fixed helper always reaches you.
+
+### Fixed
+
+- A helper that could not confirm it had turned sleep off now turns it back on, so the Mac never stays unable to sleep.
+</description>
+            <enclosure url="https://github.com/Danesed/muStats/releases/download/v0.2.6/muStats.dmg" sparkle:edSignature="MAMUEM1Dici6LxFfgd0ivRYBVpFw0oXNiAwJ+DLeiidGrcdSds6Tm3WtpCBT9Go6YopQfbCDvDNT9xVMgDUnBw==" length="10222805" type="application/octet-stream" />
+        </item>
+        <item>
             <title>0.2.5</title>
             <sparkle:version>9</sparkle:version>
             <sparkle:shortVersionString>0.2.5</sparkle:shortVersionString>
