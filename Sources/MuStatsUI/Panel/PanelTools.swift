@@ -42,6 +42,7 @@ struct PanelTools: View {
         #endif
     }
 
+    @Environment(\.processActions) private var processActions
     @State private var working = false
     @State private var installError: String?
     /// The stop under the finger while a lever is dragged, shown in the tool's readout.
@@ -66,6 +67,7 @@ struct PanelTools: View {
                 if let installError { WarningLine(text: installError) }
                 helperAction(outdated: false)
             }
+            efficiencyCores
         }
         .padding(.horizontal, Design.Space.l)
         .padding(.vertical, Design.Space.m)
@@ -74,10 +76,41 @@ struct PanelTools: View {
         // ends when the panel closes and starts again when it opens.
         .task(id: live) {
             guard live else { return }
+            // Once per opening, so the count below does not include what has exited.
+            processActions?.efficiency?.prune()
             // The lid switch needs to know about the helper on an Intel Mac too.
             powerTools?.checkFanHelper()
             guard Self.fanControlSupported else { return }
             await powerTools?.watchFans()
+        }
+    }
+
+    // MARK: Efficiency cores
+
+    /// The other end of a row's "Move to Efficiency Cores": how many processes are
+    /// there, and one way back for all of them. Absent until something was moved.
+    @ViewBuilder
+    private var efficiencyCores: some View {
+        if let efficiency = processActions?.efficiency, !efficiency.entries.isEmpty {
+            let count = efficiency.entries.count
+            Rectangle()
+                .fill(Design.Palette.separator)
+                .frame(height: Design.Space.hairline)
+            HStack(alignment: .firstTextBaseline, spacing: Design.Space.s) {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(localizing: ProcessActionCopy.markerTitle())
+                        .font(Design.Text.label)
+                        .foregroundStyle(Design.Palette.secondaryText)
+                    Text(count == 1 ? String(localized: "1 process") : String(localized: "\(count) processes"))
+                        .font(.system(size: 15, weight: .semibold).monospacedDigit())
+                        .foregroundStyle(Design.Palette.primaryText)
+                }
+                Spacer(minLength: 0)
+                Button("Restore All") { efficiency.restoreAll() }
+                    .controlSize(.small)
+                    .help("Puts every process back at its normal priority. μStats also does this when it quits.")
+            }
+            .accessibilityElement(children: .contain)
         }
     }
 

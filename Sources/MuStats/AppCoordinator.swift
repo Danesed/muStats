@@ -19,6 +19,8 @@ final class AppCoordinator {
     private let updater: SoftwareUpdater
     private let updateAnnouncer: UpdateAnnouncer
     private let powerTools: PowerTools
+    /// The processes moved to the efficiency cores, and the duty to put them back.
+    private let efficiency: EfficiencyCores
     /// Set from `MUSTATS_DEMO`: the app runs on fixture data for screenshots.
     private let demo: OffscreenRenderer.Scenario?
 
@@ -66,8 +68,12 @@ final class AppCoordinator {
         self.powerTools = powerTools
         self.statusItem = StatusItemController(engine: engine, settings: store,
                                                powerTools: powerTools)
+        // Beside the settings, so a demo's list lands in its throwaway folder too.
+        let efficiency = EfficiencyCores(fileURL: EfficiencyCores.fileURL(
+            in: store.settingsFileURL.deletingLastPathComponent()))
+        self.efficiency = efficiency
         self.panel = PanelController(engine: engine, settings: store, updates: updater,
-                                     powerTools: powerTools)
+                                     powerTools: powerTools, efficiency: efficiency)
         self.settingsWindow = SettingsWindowController(engine: engine, settings: store,
                                                       updater: updater, authority: authority,
                                                       powerTools: powerTools)
@@ -113,6 +119,8 @@ final class AppCoordinator {
         engine.systemUpdate = SystemUpdateRecord.noteLaunch()
         engine.start()
         powerTools.start()
+        // A run that crashed left its list behind: finish what its quit would have done.
+        efficiency.recover()
         thresholdMonitor.start()
         hotKeys.start()
         // Sparkle schedules its own checks from here, once a week, and shows its window
@@ -168,6 +176,8 @@ final class AppCoordinator {
         engine.stop()
         statusItem.remove()
         powerTools.stop()
+        // Before anything that could fail: a process left slow has nobody to undo it.
+        efficiency.restoreAll()
         settingsStore.flush()
     }
 

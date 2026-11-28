@@ -20,6 +20,9 @@ public final class PanelController: NSObject, NSWindowDelegate {
     private let engine: MetricsEngine
     private let settings: SettingsStore
     private let powerTools: PowerTools?
+    /// The row actions and what each row says about them. Here, not in a view: the
+    /// window's views are released while the panel is shut.
+    private let processActions: PanelProcessActions
     /// Absent in the offscreen renderer. The panel's update row is drawn from it.
     private let updates: SoftwareUpdater?
     /// Internal rather than private so tests can assert on the window this
@@ -81,11 +84,12 @@ public final class PanelController: NSObject, NSWindowDelegate {
     private static let windowReleaseDelay: Duration = .seconds(30)
 
     public init(engine: MetricsEngine, settings: SettingsStore, updates: SoftwareUpdater? = nil,
-                powerTools: PowerTools? = nil) {
+                powerTools: PowerTools? = nil, efficiency: EfficiencyCores? = nil) {
         self.engine = engine
         self.settings = settings
         self.updates = updates
         self.powerTools = powerTools
+        self.processActions = PanelProcessActions(efficiency: efficiency)
         super.init()
     }
 
@@ -219,6 +223,9 @@ public final class PanelController: NSObject, NSWindowDelegate {
         lastHidden = Date()
         layout?.isPanelVisible = false
         engine.setPanelDetails([], processCount: false)
+        // A question left open is not one to find again at the next opening, and the
+        // few seconds of follow-up after a Quit end with the panel.
+        processActions.clear()
         // A disclosure interrupted by a dismiss would otherwise hold its transition
         // flag until the deadline fired; nothing is mid-flight once the panel is
         // gone, and the next open must not find every click ignored.
@@ -336,6 +343,7 @@ public final class PanelController: NSObject, NSWindowDelegate {
         }
         let root = PanelRootView(engine: engine, settings: settings, updates: updates,
                                  layout: layout, powerTools: powerTools)
+            .environment(\.processActions, processActions)
             .environment(\.panelActions, PanelActions(
                 openSettings: { [weak self] in self?.onRequestSettings?() },
                 quit: { [weak self] in self?.onRequestQuit?() },

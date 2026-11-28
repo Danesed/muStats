@@ -16,6 +16,13 @@ headings exactly as they are below.
   Menu Bar > Show active tools turns them off, and Icons in the tool pills leaves the
   text alone.
 
+- Top Processes can quit an app or a process, and force quit it after asking, from the
+  row's menu or the button that appears on hover. System processes and other users'
+  processes are left alone, and a reused process number is never signalled.
+- Move to Efficiency Cores, on the same menu, keeps a process running on the efficiency
+  cores (background priority on Intel) to cut heat, fan noise and battery use. Every
+  process moved goes back when μStats quits, or at the next launch after a crash.
+
 ### Improved
 
 - Tools has a new look: each tool is a lever on a printed scale, with Always and Auto

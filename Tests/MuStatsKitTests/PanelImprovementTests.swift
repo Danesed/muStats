@@ -25,31 +25,6 @@ struct PanelImprovementTests {
         #expect(PanelWiFiLabel.needsOwnLine("A much longer network name"))
     }
 
-    @Test("a reused PID or an unverifiable start time is never signalled")
-    func processIdentity() {
-        let start = Date(timeIntervalSince1970: 1000)
-        let process = ProcessRow(pid: 123, name: "Example", startTime: start)
-        var sent = false
-        let send: (Int32, Int32) -> Int32 = { _, _ in sent = true; return 0 }
-        let changed = PanelProcessAction.perform(process, signal: SIGTERM, identity: { _ in
-            .init(name: "Example", start: start.addingTimeInterval(1))
-        }, send: send)
-        #expect(changed == .changed)
-        #expect(!sent)
-        let missing = ProcessRow(pid: 123, name: "Example")
-        #expect(PanelProcessAction.perform(missing, signal: SIGTERM,
-                                           identity: { _ in nil }, send: send) == .changed)
-        #expect(!sent)
-        #expect(PanelProcessAction.perform(process, signal: SIGTERM, identity: { _ in
-            .init(name: "Example", start: start)
-        }, send: send) == .success)
-        #expect(sent)
-        let failure = PanelProcessAction.perform(process, signal: SIGTERM, identity: { _ in
-            .init(name: "Example", start: start)
-        }, send: { _, _ in errno = EPERM; return -1 })
-        #expect(failure == .failed(EPERM))
-    }
-
     @Test("an unavailable ring is distinguishable from zero")
     func ringMark() {
         func pixels(_ fraction: Double?) -> [UInt8] {

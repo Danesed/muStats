@@ -221,9 +221,14 @@ extension PanelModuleView {
                     }
                     ForEach(Array(ranked)) { process in
                         let amount = measure(process)
-                        processRow(process, value: value(process), fill: amount / top,
-                                   share: showsShare && whole > 0 ? formatter.percent(amount / whole) : nil)
+                        actionableRow(ProcessSubject(process: process), origin: title,
+                                      count: 1, value: value(process), fill: amount / top,
+                                      share: showsShare && whole > 0 ? formatter.percent(amount / whole) : nil) {
+                            processIcon(process)
+                        }
                     }
+                    PanelProcessOrphanNotes(origin: origin(title),
+                                            shown: Set(ranked.map { ProcessSubject(process: $0).id }))
                 }
                 .padding(.top, Design.Space.xs)
             } else if reservesRows {
@@ -259,15 +264,18 @@ extension PanelModuleView {
                             .font(Design.Text.micro)
                             .foregroundStyle(Design.Palette.tertiaryText)
                     }
+                    let owners = Dictionary(processes.processes.compactMap { row in
+                        row.userName.map { (row.pid, $0) }
+                    }, uniquingKeysWith: { first, _ in first })
                     ForEach(Array(ranked)) { app in
                         let amount = measure(app)
-                        culpritRow(name: app.name, count: app.processCount, value: value(app),
-                                   fill: amount / top,
-                                   share: showsShare && whole > 0 ? formatter.percent(amount / whole) : nil) {
+                        actionableRow(ProcessSubject(app: app, owner: owners[app.leaderPID]), origin: title,
+                                      count: app.processCount, value: value(app), fill: amount / top,
+                                      share: showsShare && whole > 0 ? formatter.percent(amount / whole) : nil) {
                             PanelAppIconView(icon: PanelAppIcon.icon(forApp: app))
                         }
-                        .contextMenu { PanelAppMenu(app: app, activityMonitorTab: module.activityMonitorTab) }
                     }
+                    PanelProcessOrphanNotes(origin: origin(title), shown: Set(ranked.map(\.id)))
                 }
                 .padding(.top, Design.Space.xs)
             } else if reservesRows {
@@ -898,7 +906,7 @@ extension PanelModuleView {
 
     private var processList: some View {
         section(engine.processes) { processes in
-            PanelAppBill(apps: processes.apps)
+            PanelAppBill(apps: processes.apps, processes: processes.processes)
         }
     }
 
@@ -906,50 +914,22 @@ extension PanelModuleView {
         (process.diskReadBytesPerSecond ?? 0) + (process.diskWriteBytesPerSecond ?? 0)
     }
 
-    /// A process as a gauge: the row itself fills to `fill`, so how much one app
-    /// dominates is a length before it is a number.
-    private func processRow(_ process: ProcessRow, value: String, fill: Double? = nil,
-                            share: String? = nil) -> some View {
-        culpritRow(name: process.name, count: 1, value: value, fill: fill, share: share) {
-            processIcon(process)
-        }
-        .contextMenu {
-            Button(role: .destructive) {
-                actOnProcess(process, signal: SIGTERM)
-            } label: {
-                Label("Quit Process (\(process.name))", systemImage: "xmark.circle")
-            }
-            Button(role: .destructive) {
-                let confirmation = NSAlert()
-                confirmation.alertStyle = .warning
-                confirmation.messageText = String(localized: "Force quit \(process.name)?")
-                confirmation.informativeText = String(localized: "This immediately stops the process and may cause unsaved work to be lost.")
-                confirmation.addButton(withTitle: String(localized: "Force Quit"))
-                confirmation.addButton(withTitle: String(localized: "Cancel"))
-                if confirmation.runModal() == .alertFirstButtonReturn {
-                    actOnProcess(process, signal: SIGKILL)
-                }
-            } label: {
-                Label("Force Quit (SIGKILL)", systemImage: "bolt.circle")
-            }
-            Divider()
-            Button {
-                actions.openActivityMonitor(module.activityMonitorTab)
-            } label: {
-                Label("Show in Activity Monitor", systemImage: "list.bullet.rectangle")
-            }
-            if let path = process.executablePath {
-                Button {
-                    NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
-                } label: {
-                    Label("Show in Finder", systemImage: "folder")
-                }
-            }
-            Button {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString("\(process.pid)", forType: .string)
-            } label: {
-                Label("Copy PID (\(process.pid))", systemImage: "doc.on.doc")
+    /// The list a row's note belongs to: this module's, under this heading.
+    private func origin(_ title: String) -> String { module.rawValue + "." + title }
+
+    /// A culprit row with its actions: the menu, the icon that opens it under the
+    /// pointer, and the line that reports what an action did.
+    private func actionableRow<Icon: View>(_ subject: ProcessSubject, origin title: String, count: Int,
+                                           value: String, fill: Double?, share: String?,
+                                           @ViewBuilder icon: @escaping () -> Icon) -> some View {
+        let origin = origin(title)
+        return PanelProcessRow(subject: subject, origin: origin,
+                               activityMonitorTab: module.activityMonitorTab) { hovering, demoted in
+            culpritRow(name: subject.name, count: count, value: value, fill: fill, share: share,
+                       demoted: demoted) {
+                PanelProcessIconSlot(subject: subject, origin: origin,
+                                     activityMonitorTab: module.activityMonitorTab,
+                                     showsMenu: hovering, icon: icon)
             }
         }
     }
@@ -957,7 +937,8 @@ extension PanelModuleView {
     /// A row as a gauge: it fills to `fill`, so how much one entry dominates is a
     /// length before it is a number.
     private func culpritRow<Icon: View>(name: String, count: Int, value: String, fill: Double?,
-                                        share: String?, @ViewBuilder icon: () -> Icon) -> some View {
+                                        share: String?, demoted: Bool = false,
+                                        @ViewBuilder icon: () -> Icon) -> some View {
         HStack(spacing: Design.Space.s) {
             icon()
             Text(name)
@@ -965,6 +946,7 @@ extension PanelModuleView {
                 .foregroundStyle(Design.Palette.primaryText)
                 .lineLimit(1)
                 .truncationMode(.tail)
+            if demoted { PanelEfficiencyMarker() }
             if count > 1 {
                 Text(verbatim: "×\(count)")
                     .font(Design.Text.caption.monospacedDigit())
@@ -1003,29 +985,6 @@ extension PanelModuleView {
         .accessibilityElement(children: .combine)
         .accessibilityLabel(name)
         .accessibilityValue(value)
-    }
-
-    private func actOnProcess(_ process: ProcessRow, signal: Int32) {
-        let result = PanelProcessAction.perform(process, signal: signal)
-        guard result != .success else { return }
-        let alert = NSAlert()
-        alert.alertStyle = .warning
-        alert.messageText = String(localized: "Could not stop \(process.name)")
-        switch result {
-        case .success: return
-        case .changed:
-            alert.informativeText = String(localized: "The process has exited or its identity could not be verified.")
-        case .failed(let code):
-            switch code {
-            case EPERM, EACCES:
-                alert.informativeText = String(localized: "Permission denied.")
-            case ESRCH:
-                alert.informativeText = String(localized: "The process no longer exists.")
-            default:
-                alert.informativeText = String(localized: "System error \(Int(code)).")
-            }
-        }
-        alert.runModal()
     }
 
     /// A real icon for anything with a bundle, a symbol for everything else.
@@ -1077,38 +1036,5 @@ enum PanelHotCore {
 enum PanelWiFiLabel {
     static func needsOwnLine(_ ssid: String) -> Bool {
         (ssid as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 11)]).width > 58
-    }
-}
-
-enum PanelProcessAction {
-    struct Identity: Equatable {
-        let name: String
-        let start: Date
-    }
-
-    enum Result: Equatable {
-        case success, changed, failed(Int32)
-    }
-
-    static func identity(_ pid: Int32) -> Identity? {
-        guard pid > 0, let name = ProcessName.of(pid) else { return nil }
-        var info = proc_bsdinfo()
-        let size = Int32(MemoryLayout<proc_bsdinfo>.size)
-        let read = withUnsafeMutablePointer(to: &info) {
-            proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, $0, size)
-        }
-        guard read == size, info.pbi_start_tvsec > 0 else { return nil }
-        let start = Date(timeIntervalSince1970: Double(info.pbi_start_tvsec)
-                         + Double(info.pbi_start_tvusec) / 1_000_000)
-        return Identity(name: name, start: start)
-    }
-
-    static func perform(_ process: ProcessRow, signal: Int32,
-                        identity: (Int32) -> Identity? = identity,
-                        send: (Int32, Int32) -> Int32 = Darwin.kill) -> Result {
-        guard let start = process.startTime,
-              identity(process.pid) == Identity(name: process.name, start: start) else { return .changed }
-        guard send(process.pid, signal) == 0 else { return .failed(errno) }
-        return .success
     }
 }

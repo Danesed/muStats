@@ -40,7 +40,12 @@ enum AppBillColumn: String, CaseIterable, Equatable {
 /// on it, so who dominates is a length before it is a number.
 struct PanelAppBill: View {
     let apps: [AppUsage]
+    /// The process rows of the same sample, for the one thing a bill does not carry:
+    /// who an app's leading process runs as.
+    var processes: [ProcessRow] = []
     var rowCount = PanelSettings.processRowCount
+    /// The list a note of this bill belongs to.
+    static let origin = PanelModule.processes.rawValue
 
     @State private var column: AppBillColumn = .cpu
     @Environment(\.metricFormatter) private var formatter
@@ -61,20 +66,34 @@ struct PanelAppBill: View {
         VStack(alignment: .leading, spacing: Design.Space.xxs + 1) {
             PanelAppBillHeader(column: $column)
             ForEach(rows) { app in
-                row(app, fill: top > 0 ? column.measure(app) / top : 0)
+                let subject = ProcessSubject(app: app, owner: owners[app.leaderPID])
+                PanelProcessRow(subject: subject, origin: Self.origin) { hovering, demoted in
+                    row(app, subject: subject, fill: top > 0 ? column.measure(app) / top : 0,
+                        hovering: hovering, demoted: demoted)
+                }
             }
+            PanelProcessOrphanNotes(origin: Self.origin, shown: Set(rows.map(\.id)))
         }
     }
 
-    private func row(_ app: AppUsage, fill: Double) -> some View {
+    private var owners: [Int32: String] {
+        Dictionary(processes.compactMap { row in row.userName.map { (row.pid, $0) } },
+                   uniquingKeysWith: { first, _ in first })
+    }
+
+    private func row(_ app: AppUsage, subject: ProcessSubject, fill: Double,
+                     hovering: Bool, demoted: Bool) -> some View {
         HStack(spacing: Design.Space.s) {
-            PanelAppIconView(icon: PanelAppIcon.icon(forApp: app))
+            PanelProcessIconSlot(subject: subject, origin: Self.origin, showsMenu: hovering) {
+                PanelAppIconView(icon: PanelAppIcon.icon(forApp: app))
+            }
             Text(app.name)
                 .font(Design.Text.body)
                 .foregroundStyle(Design.Palette.primaryText)
                 .lineLimit(1)
                 .truncationMode(.tail)
                 .layoutPriority(1)
+            if demoted { PanelEfficiencyMarker() }
             if app.processCount > 1 {
                 // How many line items the bill adds up.
                 Text(verbatim: "×\(app.processCount)")
@@ -107,8 +126,8 @@ struct PanelAppBill: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(app.name)
-        .accessibilityValue(AppBillColumn.allCases.map { "\($0.title) \(value(app, $0))" }.joined(separator: ", "))
-        .contextMenu { PanelAppMenu(app: app) }
+        .accessibilityValue(AppBillColumn.allCases.map { "\($0.title) \(value(app, $0))" }.joined(separator: ", ")
+                            + (demoted ? ", " + String(localized: String.LocalizationValue(ProcessActionCopy.markerTitle())) : ""))
     }
 
     private func value(_ app: AppUsage, _ column: AppBillColumn) -> String {
@@ -116,16 +135,6 @@ struct PanelAppBill: View {
         case .cpu: return formatter.unclampedPercent(app.cpuPercent, decimals: 0)
         case .memory: return formatter.memory(app.memoryBytes)
         case .energy: return formatter.watts(app.watts, decimals: 1)
-        }
-    }
-
-    /// Ask the app to quit the way its own Quit command does, so it can save first.
-    /// Its helpers go with it; nothing here is killed.
-    static func quit(_ app: AppUsage) {
-        let bundle = URL(fileURLWithPath: app.path).standardizedFileURL
-        for running in NSWorkspace.shared.runningApplications
-        where running.bundleURL?.standardizedFileURL == bundle {
-            running.terminate()
         }
     }
 }
@@ -147,37 +156,6 @@ struct PanelAppIconView: View {
                 .font(Design.Text.caption)
                 .foregroundStyle(Design.Palette.secondaryText)
                 .frame(width: Design.Space.l, height: Design.Space.l)
-        }
-    }
-}
-
-/// What can be done about an app from its row.
-struct PanelAppMenu: View {
-    let app: AppUsage
-    var activityMonitorTab = PanelModule.processes.activityMonitorTab
-
-    @Environment(\.panelActions) private var actions
-
-    var body: some View {
-        if app.isBundle {
-            Button(role: .destructive) {
-                PanelAppBill.quit(app)
-            } label: {
-                Label("Quit \(app.name)", systemImage: "xmark.circle")
-            }
-            Divider()
-        }
-        Button {
-            actions.openActivityMonitor(activityMonitorTab)
-        } label: {
-            Label("Show in Activity Monitor", systemImage: "list.bullet.rectangle")
-        }
-        if app.path.hasPrefix("/") {
-            Button {
-                NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: app.path)])
-            } label: {
-                Label("Show in Finder", systemImage: "folder")
-            }
         }
     }
 }

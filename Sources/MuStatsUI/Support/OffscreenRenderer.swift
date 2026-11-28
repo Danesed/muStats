@@ -313,6 +313,10 @@ private struct PanelPreviewHost: View {
                 return PanelRecap.make(events: PanelEvents.detect(in: SnapshotFixtures.dayHistory()),
                                        since: now.addingTimeInterval(-60 * minutes), now: now)
             }())
+            // `MUSTATS_RENDER_PROCESS=confirm:Xcode,demoted:Music` renders a row's note
+            // or its efficiency marker; see `PanelProcessRender`.
+            .environment(\.processActions,
+                         PanelProcessRender.actions(apps: request.scenario.snapshot.processes.value?.apps ?? []))
             .floatingSurface(in: RoundedRectangle(cornerRadius: Design.Radius.panel,
                                                   style: .continuous))
             .clipShape(RoundedRectangle(cornerRadius: Design.Radius.panel, style: .continuous))
