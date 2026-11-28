@@ -62,11 +62,13 @@ struct StopSlider: View {
     /// How far the slot runs past the centre of its end stops: a whole lever's
     /// width, so half a lever of slot shows either side of one resting there and
     /// the pocket reads as a place to park, not as a dot behind the lever.
-    private static let cap: CGFloat = 8
+    fileprivate static let cap: CGFloat = 8
     private static let tickTop: CGFloat = 12
     private static let markTop: CGFloat = 17
-    private static let markWidth: CGFloat = 60
-    private static let height: CGFloat = 29
+    fileprivate static let markWidth: CGFloat = 60
+    /// With no words to print, the plate ends under its ticks: a column of levers
+    /// prints the words once, in a `StopScale` under the last of them.
+    private var height: CGFloat { marks.contains { $0 != nil } ? 29 : 18 }
     /// How close to the right end, as a share of the track, the last stop takes over.
     private static let endPull = 0.94
 
@@ -131,7 +133,7 @@ struct StopSlider: View {
                     .frame(width: Self.leverWidth, height: Self.leverHeight)
                     .offset(x: Self.cap + usable * shown / Double(last) - Self.leverWidth / 2)
             }
-            .frame(width: geometry.size.width, height: Self.height, alignment: .topLeading)
+            .frame(width: geometry.size.width, height: height, alignment: .topLeading)
             .contentShape(Rectangle())
             .gesture(
                 DragGesture(minimumDistance: 0)
@@ -156,7 +158,7 @@ struct StopSlider: View {
                     }
             )
         }
-        .frame(height: Self.height)
+        .frame(height: height)
         .opacity(isEnabled ? 1 : 0.5)
         .animation(motion, value: shown)
         // The setting has answered: from here the lever follows it again.
@@ -172,6 +174,41 @@ struct StopSlider: View {
             @unknown default: break
             }
         }
+    }
+}
+
+/// The words of a scale with no lever over them: printed once under a column of
+/// levers that share it, on the same geometry as `StopSlider`, so each word sits
+/// under the tick it names in every row above.
+struct StopScale: View {
+    let marks: [String?]
+    var markFont: Font = Design.Text.micro
+
+    var body: some View {
+        GeometryReader { geometry in
+            let last = max(marks.count - 1, 1)
+            let usable = max(geometry.size.width - StopSlider.cap * 2, 1)
+            ZStack(alignment: .topLeading) {
+                ForEach(0..<marks.count, id: \.self) { stop in
+                    if let mark = marks[stop] {
+                        let x = StopSlider.cap + usable * Double(stop) / Double(last)
+                        let edge: Alignment = stop == 0 ? .leading : stop == last ? .trailing : .center
+                        Text(verbatim: mark)
+                            .font(markFont)
+                            .foregroundStyle(Design.Palette.secondaryText)
+                            .lineLimit(1)
+                            .fixedSize()
+                            .frame(width: StopSlider.markWidth, alignment: edge)
+                            .offset(x: stop == 0 ? 0
+                                       : stop == last ? geometry.size.width - StopSlider.markWidth
+                                       : x - StopSlider.markWidth / 2)
+                    }
+                }
+            }
+        }
+        .frame(height: 12)
+        // The levers above say their own values.
+        .accessibilityHidden(true)
     }
 }
 

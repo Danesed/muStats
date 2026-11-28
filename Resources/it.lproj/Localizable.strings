@@ -583,7 +583,7 @@
 "A share of each fan's own range, from Auto to Max. The fans go back to Auto when you quit μStats, or if the Mac gets hot." = "Una quota dell'intervallo di ogni ventola, da Auto a Max. Le ventole tornano su Auto quando chiudi μStats o se il Mac si scalda.";
 "Only root can set fan speed or hold off the sleep a closed lid forces. The helper does those two things and reports status, nothing else. It is installed once, with your password." = "Solo root può impostare la velocità delle ventole o impedire lo stop forzato dal coperchio chiuso. L'helper fa queste due cose e riporta lo stato, nient'altro. Si installa una volta, con la tua password.";
 "Only root can hold off the sleep a closed lid forces. The helper does that and nothing else. It is installed once, with your password." = "Solo root può impedire lo stop forzato dal coperchio chiuso. L'helper fa solo questo. Si installa una volta, con la tua password.";
-"Today is the day's CPU with its notable moments. Chip lights up the cores, GPU and memory with their real load, and is drawn only while its tab is open. Tools keeps the Mac awake and sets the fans. A tool you turned on stays on when the tab is hidden." = "Oggi mostra la CPU della giornata con i momenti notevoli. Chip illumina core, GPU e memoria con il loro carico reale, ed è disegnato solo mentre il suo tab è aperto. Strumenti tiene sveglio il Mac e imposta le ventole. Uno strumento acceso resta acceso anche se il tab è nascosto.";
+"Today is the day's CPU with its notable moments. Chip lights up the cores, GPU and memory with their real load, and is drawn only while its tab is open. Tools keeps the Mac awake, sets the fans and the volume of single apps. A tool you turned on stays on when the tab is hidden." = "Oggi mostra la CPU della giornata con i momenti notevoli. Chip illumina core, GPU e memoria con il loro carico reale, ed è disegnato solo mentre il suo tab è aperto. Strumenti tiene sveglio il Mac, imposta le ventole e il volume delle singole app. Uno strumento acceso resta acceso anche se il tab è nascosto.";
 "Icons in the tool pills" = "Icone nelle pill degli strumenti";
 "Move to Efficiency Cores" = "Sposta sui core di efficienza";
 "Background Priority" = "Priorità in background";
@@ -617,3 +617,19 @@
 "%lld processes" = "%lld processi";
 "Restore All" = "Ripristina tutti";
 "Puts every process back at its normal priority. μStats also does this when it quits." = "Riporta ogni processo alla priorità normale. μStats lo fa anche quando viene chiuso.";
+
+/* Tools: the volume of single apps. */
+"Sound by app" = "Audio per app";
+"No app changed" = "Nessuna app modificata";
+"1 app changed" = "1 app modificata";
+"%lld apps changed" = "%lld app modificate";
+"Muted" = "Muto";
+"Mute" = "Muto";
+"No app is playing sound right now." = "Nessuna app sta riproducendo audio in questo momento.";
+"Reset all" = "Ripristina tutto";
+"Back to full volume when you quit μStats." = "Torna al volume pieno quando chiudi μStats.";
+"The volume of %@ could not be changed." = "Non è stato possibile cambiare il volume di %@.";
+"System Audio Recording is not allowed." = "Registrazione audio di sistema non consentita.";
+"Open Settings…" = "Apri Impostazioni…";
+"Allow…" = "Consenti…";
+"Turn one app down, or off, and leave the rest as they are. The apps playing now are listed here. μStats handles an app's sound only while its lever is below 100%: with every app at 100%, nothing runs. macOS asks once for the System Audio Recording permission. The sound is never recorded and never leaves the Mac." = "Abbassa o silenzia una sola app e lascia le altre come sono. Qui sono elencate le app che stanno riproducendo audio. μStats gestisce l'audio di un'app solo mentre il suo cursore è sotto il 100%: con tutte le app al 100% non gira niente. macOS chiede una volta il permesso Registrazione audio di sistema. L'audio non viene mai registrato e non lascia mai il Mac.";

@@ -68,6 +68,15 @@ struct PanelTools: View {
                 helperAction(outdated: false)
             }
             efficiencyCores
+            // Process taps need macOS 14.4: before it the tool is not offered.
+            if AppVolumeController.isSupported {
+                Rectangle()
+                    .fill(Design.Palette.separator)
+                    .frame(height: Design.Space.hairline)
+                SoundTool(settings: settings, sound: powerTools?.sound,
+                          sample: powerTools == nil ? SoundTool.renderSample : nil,
+                          live: live)
+            }
         }
         .padding(.horizontal, Design.Space.l)
         .padding(.vertical, Design.Space.m)
@@ -359,7 +368,7 @@ struct PanelTools: View {
 /// The top of a tool: its name small, as a faceplate's legend is, and under it what
 /// the tool is doing now, large. To the right, on the reading's baseline, whatever
 /// the tool knows that the reading does not say.
-private struct ToolReadout<Aside: View>: View {
+struct ToolReadout<Aside: View>: View {
     let title: String
     let value: String
     var detail: String?
@@ -394,7 +403,7 @@ private struct ToolReadout<Aside: View>: View {
 }
 
 /// The sentence under a control.
-private struct ToolNote: View {
+struct ToolNote: View {
     let text: String
     init(_ text: String) { self.text = text }
 
@@ -407,7 +416,7 @@ private struct ToolNote: View {
 }
 
 /// A problem the user can act on, said once, with the sign that it is one.
-private struct WarningLine: View {
+struct WarningLine: View {
     let text: String
 
     var body: some View {

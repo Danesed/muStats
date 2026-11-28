@@ -12,6 +12,10 @@ import Observation
 public final class PowerTools {
 
     private let settings: SettingsStore
+    /// The per-app volume. A tool like the others, on demand like the others, but
+    /// with nothing to do with power: it rides here so that everything already
+    /// handed the tools, the panel, the Settings window, reaches it too.
+    public let sound: AppVolumeController
     private let keeper = KeepAwake()
     private let fanClient = FanControlClient()
     private var observationTask: Task<Void, Never>?
@@ -73,6 +77,7 @@ public final class PowerTools {
 
     public init(settings: SettingsStore) {
         self.settings = settings
+        self.sound = AppVolumeController(settings: settings)
         self.fanHelperInstalled = Self.helperOnDisk()
     }
 
@@ -98,9 +103,11 @@ public final class PowerTools {
         // A Mac already hot at launch never posts the change: look once now.
         guardTemperature()
         guardLid()
+        sound.start()
     }
 
     public func stop() {
+        sound.stop()
         observationTask?.cancel()
         observationTask = nil
         expiryTask?.cancel()

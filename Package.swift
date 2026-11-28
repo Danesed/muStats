@@ -16,13 +16,22 @@ let package = Package(
         // Metric collection. Deliberately Swift 5 language mode: the collectors are
         // queue-confined by construction (see SamplingCore) rather than by the type
         // system, and the low-level Mach/IOKit code they wrap is not Sendable-clean.
+        // The render callback of the per-app volume, and nothing else. C because
+        // Core Audio runs it on a real-time thread, where Swift cannot promise to
+        // stay away from the allocator and the reference counts.
+        .target(
+            name: "MuStatsAudioTap",
+            linkerSettings: [.linkedFramework("CoreAudio")]
+        ),
         .target(
             name: "MuStatsKit",
+            dependencies: ["MuStatsAudioTap"],
             swiftSettings: [.swiftLanguageMode(.v5)],
             linkerSettings: [
                 .linkedFramework("IOKit"),
                 .linkedFramework("CoreWLAN"),
                 .linkedFramework("Metal"),
+                .linkedFramework("CoreAudio"),
             ]
         ),
         .target(
@@ -59,7 +68,7 @@ let package = Package(
         // second test target would split the suite for no gain.
         .testTarget(
             name: "MuStatsKitTests",
-            dependencies: ["MuStatsKit", "MuStatsUI"],
+            dependencies: ["MuStatsKit", "MuStatsUI", "MuStatsAudioTap"],
             swiftSettings: [.swiftLanguageMode(.v5)]
         ),
     ]

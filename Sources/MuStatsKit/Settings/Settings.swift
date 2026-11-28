@@ -1166,6 +1166,11 @@ public struct GeneralSettings: Sendable, Codable, Equatable {
     /// restart picks the intention back up; the helper hands control back to the
     /// system the moment its last client goes away.
     public var fanPercent: Int
+    /// The volume of single apps, as a share from 0 (muted) to 99, by bundle
+    /// identifier. An app at 100% is not here: an empty table is what tells
+    /// `AppVolumeController` that there is nothing to run. Kept so the choice
+    /// survives a restart and is applied when the app next plays.
+    public var appVolumes: [String: Int]
 
     public init(updateInterval: TimeInterval = 2,
                 launchAtLogin: Bool = true,
@@ -1182,7 +1187,8 @@ public struct GeneralSettings: Sendable, Codable, Equatable {
                 keepAwake: Bool = false,
                 keepAwakeUntil: Date? = nil,
                 keepAwakeLidClosed: Bool = false,
-                fanPercent: Int = 0) {
+                fanPercent: Int = 0,
+                appVolumes: [String: Int] = [:]) {
         self.updateInterval = updateInterval
         self.launchAtLogin = launchAtLogin
         self.appearance = appearance
@@ -1199,6 +1205,7 @@ public struct GeneralSettings: Sendable, Codable, Equatable {
         self.keepAwakeUntil = keepAwakeUntil
         self.keepAwakeLidClosed = keepAwakeLidClosed
         self.fanPercent = min(max(fanPercent, 0), 100)
+        self.appVolumes = AppVolumeScale.sanitized(appVolumes)
     }
 
     public static let allowedIntervals: [TimeInterval] = [0.5, 1, 2, 3, 5, 10, 30]
@@ -1207,6 +1214,7 @@ public struct GeneralSettings: Sendable, Codable, Equatable {
         case updateInterval, launchAtLogin, appearance, temperatureUnit, networkRateUnit
         case byteUnitStyle, showsPercentSign, throttlesWhenOccluded, pausesOnLowPower, livePanel
         case fetchesPublicIP, showsDockIcon, keepAwake, keepAwakeUntil, keepAwakeLidClosed, fanPercent
+        case appVolumes
     }
 
     /// Read, never written: 0.2.4 stored the fans as an on/off switch.
@@ -1234,6 +1242,7 @@ public struct GeneralSettings: Sendable, Codable, Equatable {
         let legacy = try decoder.container(keyedBy: LegacyKeys.self)
         let wasMaximum = legacy.value(.fansMaximum, or: false)
         fanPercent = min(max(c.value(.fanPercent, or: wasMaximum ? 100 : 0), 0), 100)
+        appVolumes = AppVolumeScale.sanitized(c.value(.appVolumes, or: [:]))
     }
 }
 

@@ -386,6 +386,11 @@ enum PreviewEngine {
             let share = Int(fans) ?? 1
             settings.general.fanPercent = share > 1 ? min(share, 100) : 40
         }
+        // `MUSTATS_RENDER_SOUND=1` renders the Sound tool open, with Safari at 60%
+        // and Podcasts muted; `denied` adds the line shown without the permission.
+        if ProcessInfo.processInfo.environment["MUSTATS_RENDER_SOUND"] != nil {
+            settings.general.appVolumes = ["com.apple.Safari": 60, "com.apple.podcasts": 0]
+        }
     }
 
     static func make(_ request: OffscreenRenderer.Request) -> MetricsEngine {

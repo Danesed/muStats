@@ -1,0 +1,2 @@
+/* Shown by macOS when it asks for the System Audio Recording permission. */
+"NSAudioCaptureUsageDescription" = "μStats cambia il volume delle app che abbassi. L'audio non viene mai registrato e non lascia mai il Mac.";

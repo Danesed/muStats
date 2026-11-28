@@ -28,6 +28,10 @@ enum DiagnosticsCLI {
         case "--render":
             RenderCLI.run(Array(arguments.dropFirst()))
             return true
+        case "--sound-check":
+            let seconds = arguments.dropFirst().first.flatMap(Double.init) ?? 5
+            MainActor.assumeIsolated { runSoundCheck(seconds: seconds) }
+            return true
         case "--help", "-h":
             print(usage)
             return true
@@ -42,6 +46,7 @@ enum DiagnosticsCLI {
       muStats                                launch the menu bar app
       muStats --probe [collectors…] [flags]  sample collectors and print results
       muStats --render [surfaces…] [flags]   render UI surfaces to PNG (no screen needed)
+      muStats --sound-check [seconds]        list the apps playing sound, then time a silent playback
 
     Probe collectors:
       \(CollectorID.allCases.map(\.rawValue).joined(separator: ", "))
@@ -66,6 +71,52 @@ enum DiagnosticsCLI {
       muStats --probe network disk
       muStats --render panel --scenario nominal --dark --scale 2 --out /tmp/shots
     """
+
+    /// The two halves of the per-app volume that need no permission, so they can be
+    /// checked on any Mac: the list of apps playing sound, kept for `seconds` the
+    /// way the open Tools tab keeps it, and the playback path with no app tapped,
+    /// which sends silence to the current output. No setting is read or written.
+    @MainActor
+    private static func runSoundCheck(seconds: Double) {
+        let scratch = FileManager.default.temporaryDirectory
+            .appendingPathComponent("muStats-sound-check-\(UUID().uuidString)")
+        try? FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: scratch) }
+        let controller = AppVolumeController(settings: SettingsStore(directory: scratch))
+        controller.start()
+        let watcher = Task { @MainActor in await controller.watchApps() }
+
+        func cpuSeconds() -> Double {
+            var usage = rusage()
+            getrusage(RUSAGE_SELF, &usage)
+            return Double(usage.ru_utime.tv_sec + usage.ru_stime.tv_sec)
+                + Double(usage.ru_utime.tv_usec + usage.ru_stime.tv_usec) / 1_000_000
+        }
+        func describe(_ apps: [AppVolumeController.App]) -> String {
+            apps.isEmpty ? "nothing" : apps.map { "\($0.name)\($0.isPlaying ? "" : " (silent)")" }.joined(separator: ", ")
+        }
+        let began = Date()
+        // The first pass, with its lookups of every audio process, is not the cost
+        // of keeping the list: that is measured from here.
+        RunLoop.main.run(until: began.addingTimeInterval(0.5))
+        var shown = controller.apps
+        print(String(format: "%5.1f s  playing: %@", 0.0, describe(shown)))
+        let before = cpuSeconds()
+        while Date().timeIntervalSince(began) < seconds {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+            if controller.apps != shown {
+                shown = controller.apps
+                print(String(format: "%5.1f s  playing: %@", Date().timeIntervalSince(began), describe(shown)))
+            }
+        }
+        let spent = cpuSeconds() - before
+        print(String(format: "list kept for %.1f s: %.3f s of CPU, %.2f%% of one core",
+                     seconds, spent, spent / max(seconds - 0.5, 0.1) * 100))
+        watcher.cancel()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+        controller.stop()
+        print("playback: " + AppVolumeController.playbackSelfTest(seconds: seconds))
+    }
 
     private static func runProbe(_ arguments: [String]) {
         var collectors = Set<CollectorID>()

@@ -1,9 +1,9 @@
 import SwiftUI
 import MuStatsKit
 
-/// The tools, set from the settings window: the same two levers as the panel's
-/// Tools tab, the lid switch, and the helper's install and removal with what it is
-/// said in full. Whether the tab is in the panel at all is a Panel setting, next to
+/// The tools, set from the settings window: the same levers as the panel's Tools
+/// tab, the lid switch, the volume of single apps, and the helper's install and
+/// removal with what it is said in full. Whether the tab is in the panel at all is a Panel setting, next to
 /// Today and Chip.
 struct ToolsPane: View {
     let settings: SettingsStore
@@ -131,6 +131,23 @@ struct ToolsPane: View {
                 }
             }
 
+            if AppVolumeController.isSupported {
+                Section {
+                    SoundAppList(settings: settings, sound: powerTools?.sound,
+                                 apps: powerTools?.sound.apps ?? SoundTool.renderSample ?? [],
+                                 denied: powerTools == nil && SoundTool.renderDenied,
+                                 roomy: true)
+                } header: {
+                    Text("Sound by app")
+                } footer: {
+                    SettingsFootnote("Turn one app down, or off, and leave the rest as they are. The apps "
+                                     + "playing now are listed here. μStats handles an app's sound only while "
+                                     + "its lever is below 100%: with every app at 100%, nothing runs. macOS "
+                                     + "asks once for the System Audio Recording permission. The sound is never "
+                                     + "recorded and never leaves the Mac.")
+                }
+            }
+
             // Its own section, on every Mac: the lid switch needs the helper on an
             // Intel Mac too, where there is no fan tool to keep the row.
             Section {
@@ -178,6 +195,8 @@ struct ToolsPane: View {
             guard PanelTools.fanControlSupported else { return }
             await powerTools?.watchFans()
         }
+        // The apps playing sound are listed only while this pane is open.
+        .task { await powerTools?.sound.watchApps() }
     }
 
     private var helperInstalled: Bool { powerTools?.fanHelperInstalled ?? false }
