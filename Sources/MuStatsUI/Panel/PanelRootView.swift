@@ -187,7 +187,7 @@ public struct PanelRootView: View {
         var tabs: [PanelTab] = [.now]
         if settings.settings.panel.showsToday { tabs.append(.today) }
         if settings.settings.panel.showsLiveChip { tabs.append(.chip) }
-        tabs.append(.tools)
+        if settings.settings.panel.showsTools { tabs.append(.tools) }
         return tabs
     }
 

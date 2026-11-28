@@ -183,7 +183,7 @@ public final class SamplingCore: @unchecked Sendable {
     private var powerEventPending = false
     /// With events covering every change a user can see in the menu bar, the battery's
     /// own cadence only has to keep watts and time remaining fresh, which nothing reads
-    /// until the panel or the widget is open. Until then it is polled this many times
+    /// until the panel is open. Until then it is polled this many times
     /// more slowly: five seconds becomes thirty.
     static let powerIdleCadenceMultiplier = 6.0
     /// True while only the menu bar is on screen and the machine is idle. See
@@ -208,7 +208,7 @@ public final class SamplingCore: @unchecked Sendable {
     static let steadyCadenceMultiplier = 3.0
     /// Temperatures move over tens of seconds, and the sensor read is the most
     /// expensive one the menu bar pays for, so with only the bar on screen it is read
-    /// at a third of the rate. The panel and the widget get every sample.
+    /// at a third of the rate. The panel gets every sample.
     static let thermalMenuBarMultiplier = 3.0
     /// Live: once a second while the panel is open. Everything else, the menu bar on
     /// its own included, keeps the user's interval and the quiet and steady slowdowns.
@@ -300,7 +300,7 @@ public final class SamplingCore: @unchecked Sendable {
             guard newActivity != activity else { return }
             let wasSuspended = !activity.isSampling
             activity = newActivity
-            // The panel and the widget always get the full rate; quiet is re-earned
+            // The panel always gets the full rate; quiet is re-earned
             // from the next sample once only the menu bar is left.
             if newActivity != .menuBar { isQuiet = false; isSteady = false; steadyRun = 0 }
             rescheduleTimerLocked()
@@ -314,7 +314,7 @@ public final class SamplingCore: @unchecked Sendable {
                 pendingWakeFlag = true
                 sampleLocked(force: true)
             } else if newActivity > .menuBar {
-                // The panel or widget just opened: this is the one immediate sample
+                // The panel just opened: this is the one immediate sample
                 // for that surface, so it ignores cadence. Only one: two back-to-back
                 // passes give the counter collectors a near-zero interval to divide by.
                 sampleLocked(force: true)
@@ -596,7 +596,7 @@ public final class SamplingCore: @unchecked Sendable {
     }
 
     /// Enters or leaves the quiet cadence from the CPU sample just taken. Only the
-    /// menu-bar-only activity can be quiet: the panel and the widget are being looked
+    /// menu-bar-only activity can be quiet: the panel is being looked
     /// at, and an occluded bar is already slowed further. Without a CPU reading the
     /// session is never quiet, since there is nothing to say it is idle.
     private func updateQuietLocked() {

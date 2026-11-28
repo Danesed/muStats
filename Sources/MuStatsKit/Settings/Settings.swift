@@ -477,103 +477,6 @@ public enum RingColors: String, Sendable, Codable, CaseIterable, Equatable, Hash
     }
 }
 
-// MARK: - Widgets
-
-/// What the desktop widgets show.
-///
-/// The widgets run in a sandboxed extension that cannot read this store. The app
-/// hands them a `WidgetPayload` instead, in a file the extension's sandbox is allowed
-/// to read, and asks macOS to redraw them whenever it changes.
-public struct WidgetSettings: Sendable, Codable, Equatable {
-    /// The Rings widget draws the menu bar's rings, less any the extension cannot
-    /// read; off, it draws `ringMetrics`.
-    public var ringsFollowMenuBar: Bool
-    public var ringMetrics: [MenuBarMetric]
-    /// The Overview widget's rows, in order.
-    public var overviewMetrics: [MenuBarMetric]
-
-    /// What the extension can read itself, from the kernel and IOKit, in the few
-    /// milliseconds macOS gives it. Temperature and GPU need the app's collectors.
-    public static let metrics: [MenuBarMetric] = [.cpuUsage, .memoryUsage, .memoryPressure, .diskUsage, .battery]
-    public static let defaultOverview: [MenuBarMetric] = [.cpuUsage, .memoryUsage, .diskUsage, .battery]
-
-    public init(ringsFollowMenuBar: Bool = true,
-                ringMetrics: [MenuBarMetric] = MenuBarSettings.defaultRingMetrics,
-                overviewMetrics: [MenuBarMetric] = WidgetSettings.defaultOverview) {
-        self.ringsFollowMenuBar = ringsFollowMenuBar
-        self.ringMetrics = WidgetSettings.sanitizedRings(ringMetrics)
-        self.overviewMetrics = WidgetSettings.sanitizedOverview(overviewMetrics)
-    }
-
-    /// One to three distinct readings the extension can draw as a ring.
-    public static func sanitizedRings(_ list: [MenuBarMetric]) -> [MenuBarMetric] {
-        var seen = Set<MenuBarMetric>()
-        let kept = list.filter { metrics.contains($0) && seen.insert($0).inserted }
-        return kept.isEmpty ? MenuBarSettings.defaultRingMetrics : Array(kept.prefix(MenuBarSettings.maximumRings))
-    }
-
-    /// Distinct readings the extension can draw, in metric order; at least one.
-    public static func sanitizedOverview(_ list: [MenuBarMetric]) -> [MenuBarMetric] {
-        let kept = metrics.filter(list.contains)
-        return kept.isEmpty ? defaultOverview : kept
-    }
-
-    private enum CodingKeys: String, CodingKey { case ringsFollowMenuBar, ringMetrics, overviewMetrics }
-
-    public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        self.init(ringsFollowMenuBar: c.value(.ringsFollowMenuBar, or: true),
-                  ringMetrics: c.value(.ringMetrics, or: MenuBarSettings.defaultRingMetrics),
-                  overviewMetrics: c.value(.overviewMetrics, or: WidgetSettings.defaultOverview))
-    }
-}
-
-/// Everything the widget extension needs from the app, resolved: which readings, and
-/// each ring's colour on a dark and a light desktop. Plain names and numbers, so the
-/// extension decodes it without linking any of the app.
-public struct WidgetPayload: Codable, Equatable, Sendable {
-    public struct Ring: Codable, Equatable, Sendable {
-        public var metric: String
-        /// Red, green, blue in 0...1.
-        public var dark: [Double]
-        public var light: [Double]
-    }
-
-    public var rings: [Ring]
-    public var overview: [String]
-
-    public static let fileName = "widget.json"
-
-    public init(settings: Settings) {
-        let widgets = settings.widgets
-        let menuBar = settings.menuBar
-        var metrics = widgets.ringMetrics
-        if widgets.ringsFollowMenuBar {
-            let readable = menuBar.ringMetrics.filter(WidgetSettings.metrics.contains)
-            metrics = readable.isEmpty ? MenuBarSettings.defaultRingMetrics : readable
-        }
-        rings = metrics.enumerated().compactMap { index, metric in
-            guard let name = WidgetPayload.name(of: metric) else { return nil }
-            let dark = menuBar.ringColors.tone(ring: index, custom: menuBar.customRingColors, onDark: true)
-            let light = menuBar.ringColors.tone(ring: index, custom: menuBar.customRingColors, onDark: false)
-            return Ring(metric: name, dark: [dark.0, dark.1, dark.2], light: [light.0, light.1, light.2])
-        }
-        overview = widgets.overviewMetrics.compactMap(WidgetPayload.name(of:))
-    }
-
-    /// The extension's name for a reading.
-    public static func name(of metric: MenuBarMetric) -> String? {
-        switch metric {
-        case .cpuUsage: return "cpu"
-        case .memoryUsage: return "memory"
-        case .memoryPressure: return "pressure"
-        case .diskUsage: return "disk"
-        case .battery: return "battery"
-        default: return nil
-        }
-    }
-}
-
 // MARK: - Panel
 
 public enum PanelModule: String, Sendable, Codable, CaseIterable, Equatable, Hashable {
@@ -753,6 +656,9 @@ public struct PanelSettings: Sendable, Codable, Equatable {
     public var developerToolsShown: Bool { showsDeveloperTools ?? DeveloperEnvironment.isPresent }
     /// The live chip tab: the processor drawn and lit by the readings. An extra.
     public var showsLiveChip: Bool
+    /// The Tools tab: keep awake and the fans. On by default, since the tools act
+    /// only when switched on and the tab is how they are switched on.
+    public var showsTools: Bool
     /// A gauge under each closed module row in place of its hairline: the reading as
     /// a bar on its full scale. An extra, since the row already states the number.
     public var showsGauges: Bool
@@ -784,6 +690,7 @@ public struct PanelSettings: Sendable, Codable, Equatable {
                 showsToday: Bool = true,
                 showsDeveloperTools: Bool? = nil,
                 showsLiveChip: Bool = false,
+                showsTools: Bool = true,
                 showsGauges: Bool = false,
                 opensOnAlert: Bool = true,
                 statusLine: PanelStatusLine = .always,
@@ -797,6 +704,7 @@ public struct PanelSettings: Sendable, Codable, Equatable {
         self.showsToday = showsToday
         self.showsDeveloperTools = showsDeveloperTools
         self.showsLiveChip = showsLiveChip
+        self.showsTools = showsTools
         self.showsGauges = showsGauges
         self.opensOnAlert = opensOnAlert
         self.statusLine = statusLine
@@ -869,7 +777,7 @@ public struct PanelSettings: Sendable, Codable, Equatable {
 
     private enum CodingKeys: String, CodingKey {
         case collapsedModules, showsHistoryChart, defaultHistoryRange, showsAlertColors, moduleOrder, showsToday
-        case showsDeveloperTools, showsLiveChip, showsGauges, opensOnAlert, statusLine, hiddenModules, hiddenElements
+        case showsDeveloperTools, showsLiveChip, showsTools, showsGauges, opensOnAlert, statusLine, hiddenModules, hiddenElements
     }
 
     /// Decoded leniently, and settings files written before the panel pane was removed
@@ -885,6 +793,7 @@ public struct PanelSettings: Sendable, Codable, Equatable {
         showsToday = c.value(.showsToday, or: true)
         showsDeveloperTools = try? c.decodeIfPresent(Bool.self, forKey: .showsDeveloperTools)
         showsLiveChip = c.value(.showsLiveChip, or: false)
+        showsTools = c.value(.showsTools, or: true)
         showsGauges = c.value(.showsGauges, or: false)
         opensOnAlert = c.value(.opensOnAlert, or: true)
         statusLine = c.value(.statusLine, or: .always)
@@ -1398,7 +1307,6 @@ public struct Settings: Sendable, Codable, Equatable {
     public var notifications: NotificationSettings
     public var shortcuts: ShortcutSettings
     public var theme: ThemeSettings
-    public var widgets: WidgetSettings
 
     public static let currentSchemaVersion = 1
 
@@ -1409,8 +1317,7 @@ public struct Settings: Sendable, Codable, Equatable {
                 charts: ChartSettings = .init(),
                 notifications: NotificationSettings = .init(),
                 shortcuts: ShortcutSettings = .init(),
-                theme: ThemeSettings = .init(),
-                widgets: WidgetSettings = .init()) {
+                theme: ThemeSettings = .init()) {
         self.schemaVersion = schemaVersion
         self.general = general
         self.menuBar = menuBar
@@ -1419,12 +1326,13 @@ public struct Settings: Sendable, Codable, Equatable {
         self.notifications = notifications
         self.shortcuts = shortcuts
         self.theme = theme
-        self.widgets = widgets
     }
 
     private enum CodingKeys: String, CodingKey {
         case schemaVersion, general, menuBar, panel, charts, notifications
-        case shortcuts, theme, widgets
+        // A stored "widgets" key, from the versions that had desktop widgets, is
+        // simply not read any more.
+        case shortcuts, theme
     }
 
     public init(from decoder: Decoder) throws {
@@ -1437,7 +1345,6 @@ public struct Settings: Sendable, Codable, Equatable {
         notifications = c.value(.notifications, or: NotificationSettings())
         shortcuts = c.value(.shortcuts, or: ShortcutSettings())
         theme = c.value(.theme, or: ThemeSettings())
-        widgets = c.value(.widgets, or: WidgetSettings())
     }
 
     /// Collectors that must run to satisfy everything currently on screen.

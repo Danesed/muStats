@@ -42,11 +42,6 @@ let package = Package(
                 .unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks"])
             ]
         ),
-        // The WidgetKit extension, assembled into Contents/PlugIns by Scripts/build.sh.
-        // Self-contained on purpose: it reads the kernel itself when macOS asks for an
-        // entry, so it links nothing of the app's and keeps the extension small.
-        // `NSExtensionMain` is the entry every app extension needs; without it macOS
-        // registers the widget but never launches it.
         // The root helper the fan toggle talks to. Kept tiny and self-contained on
         // purpose: everything it does is in its one file, it links nothing of the
         // app's, and auditing the whole of what runs as root is a five minute read.
@@ -58,22 +53,13 @@ let package = Package(
             swiftSettings: [.swiftLanguageMode(.v5)],
             linkerSettings: [.linkedFramework("IOKit")]
         ),
-        .executableTarget(
-            name: "MuStatsWidgets",
-            swiftSettings: [.swiftLanguageMode(.v5)],
-            linkerSettings: [
-                .linkedFramework("IOKit"),
-                .unsafeFlags(["-Xlinker", "-application_extension",
-                              "-Xlinker", "-e", "-Xlinker", "_NSExtensionMain"]),
-            ]
-        ),
         // Named for MuStatsKit because that is where almost everything under test
         // lives, but it also links MuStatsUI: the pieces of UI logic worth testing
         // are the pure ones (threshold evaluation, render models), and giving them a
         // second test target would split the suite for no gain.
         .testTarget(
             name: "MuStatsKitTests",
-            dependencies: ["MuStatsKit", "MuStatsUI", "MuStatsWidgets"],
+            dependencies: ["MuStatsKit", "MuStatsUI"],
             swiftSettings: [.swiftLanguageMode(.v5)]
         ),
     ]

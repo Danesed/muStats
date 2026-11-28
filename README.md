@@ -69,7 +69,8 @@ please [open an issue](https://github.com/Danesed/muStats/issues) and say how it
   modules lit by their real load.
 - **Alerts:** notifications for CPU, memory pressure, temperature, battery and disk,
   sent only when a condition lasts, with a cooldown.
-- **Widgets:** Rings and Overview, in small, medium and large, configured in the app.
+- **Tools:** keep the Mac awake, and on Apple silicon set every fan to full speed
+  through a small helper you install once. A tab in the panel, which you can hide.
 - **Command line:** `mustats status`, `mustats top`, JSON output for scripts.
 - **Languages:** English and Italian.
 
@@ -136,9 +137,9 @@ left and power draw; fan speed; uptime.
 </td>
 <td valign="top">
 
-**Widget settings**
+**Tools settings**
 
-<img src="docs/screenshots/settings-widgets.png" alt="Widgets settings: rings and overview metrics" width="420">
+<img src="docs/screenshots/settings-tools.png" alt="Tools settings: keep the Mac awake and fans at full speed" width="420">
 
 </td>
 </tr>

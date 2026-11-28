@@ -28,11 +28,14 @@ struct PanelPane: View {
             Section {
                 Toggle("Today", isOn: settings.binding(\.panel.showsToday))
                 Toggle("Chip", isOn: settings.binding(\.panel.showsLiveChip))
+                Toggle("Tools", isOn: settings.binding(\.panel.showsTools))
             } header: {
                 Text("Tabs")
             } footer: {
                 SettingsFootnote("Today is the day's CPU with its notable moments. Chip lights up the cores, "
-                                 + "GPU and memory with their real load, and is drawn only while its tab is open.")
+                                 + "GPU and memory with their real load, and is drawn only while its tab is open. "
+                                 + "Tools keeps the Mac awake and sets the fans. A tool you turned on stays on "
+                                 + "when the tab is hidden.")
             }
 
             Section {

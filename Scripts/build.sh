@@ -127,31 +127,6 @@ if patched != strings:
         plistlib.dump(patched, handle, fmt=plistlib.FMT_BINARY)
 PY
 
-# The WidgetKit extension. An app extension is a bundle inside the app's PlugIns, with
-# its own Info.plist naming the WidgetKit extension point, its own strings, and a
-# sandbox entitlement: WidgetKit loads only sandboxed extensions. It is signed before
-# the app, whose signature then seals it.
-EXT="$APP/Contents/PlugIns/MuStatsWidgets.appex"
-mkdir -p "$EXT/Contents/MacOS" "$EXT/Contents/Resources"
-cp "$BIN_DIR/MuStatsWidgets" "$EXT/Contents/MacOS/MuStatsWidgets"
-WIDGET_MIN_OS="$(vtool -show-build "$EXT/Contents/MacOS/MuStatsWidgets" | awk '/minos/ { print $2; exit }')"
-vtool -set-build-version macos "$WIDGET_MIN_OS" "$SDK_VERSION" -replace \
-  -output "$EXT/Contents/MacOS/MuStatsWidgets" "$EXT/Contents/MacOS/MuStatsWidgets"
-cp Resources/Widgets/Info.plist "$EXT/Contents/Info.plist"
-# The extension carries the app's version, so the system never sees the two disagree.
-for key in CFBundleShortVersionString CFBundleVersion; do
-  /usr/libexec/PlistBuddy -c "Set :$key $(/usr/libexec/PlistBuddy -c "Print :$key" "$APP/Contents/Info.plist")" \
-    "$EXT/Contents/Info.plist"
-done
-for lproj in Resources/Widgets/*.lproj; do
-  [ -d "$lproj" ] && ditto "$lproj" "$EXT/Contents/Resources/$(basename "$lproj")"
-done
-codesign --force --sign - --timestamp=none --entitlements Resources/Widgets/Widgets.entitlements \
-  "$EXT" >/dev/null 2>&1 || {
-  echo "error: could not sign the widget extension" >&2
-  exit 1
-}
-
 # Ad-hoc signature. Without any signature macOS refuses some window-server
 # privileges a status item needs. The framework first: the strings patch above broke
 # its seal, and signing only the outer bundle leaves `codesign --verify --deep`

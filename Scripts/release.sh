@@ -133,10 +133,9 @@ if [ "$ADHOC" = 0 ]; then
   codesign --force --options runtime --timestamp \
     --sign "$IDENTITY" "$FRAMEWORK"
 
-  # The widget extension, with its sandbox entitlement, before the app that seals it.
+  # The fan helper is a program in Resources, and notarization checks it too.
   codesign --force --options runtime --timestamp \
-    --entitlements Resources/Widgets/Widgets.entitlements \
-    --sign "$IDENTITY" "$APP/Contents/PlugIns/MuStatsWidgets.appex"
+    --sign "$IDENTITY" "$APP/Contents/Resources/MuStatsFanHelper"
 
   # --options runtime is the hardened runtime, which notarization refuses to accept
   # without. --timestamp pins the signature to a trusted clock so it stays valid after

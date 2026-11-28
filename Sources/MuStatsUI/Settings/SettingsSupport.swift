@@ -16,7 +16,7 @@ public enum SettingsTab: String, CaseIterable, Identifiable, Sendable {
     // Order is the source list's order, and it is grouped: what the app is, then the
     // things it does, then how it looks and how you reach it, then about.
     case general
-    case menuBar, panel, notifications, widgets
+    case menuBar, panel, notifications, tools
     case appearance, shortcuts
     case about
 
@@ -29,7 +29,7 @@ public enum SettingsTab: String, CaseIterable, Identifiable, Sendable {
         case .panel: return "Panel"
         case .appearance: return "Appearance"
         case .notifications: return "Notifications"
-        case .widgets: return "Widgets"
+        case .tools: return "Tools"
         case .shortcuts: return "Shortcuts"
         case .about: return "About"
         }
@@ -53,7 +53,7 @@ public enum SettingsTab: String, CaseIterable, Identifiable, Sendable {
         case .panel: return "list.bullet.rectangle"
         case .appearance: return "paintpalette"
         case .notifications: return "bell.badge"
-        case .widgets: return "square.grid.2x2"
+        case .tools: return "wrench.and.screwdriver"
         case .shortcuts: return "keyboard"
         case .about: return "info.circle"
         }
@@ -68,7 +68,7 @@ public enum SettingsTab: String, CaseIterable, Identifiable, Sendable {
         case .panel: return [.panel]
         case .appearance: return [.theme, .charts]
         case .notifications: return [.notifications]
-        case .widgets: return [.widgets]
+        case .tools: return [.tools]
         case .shortcuts: return [.shortcuts]
         case .about: return []
         }

@@ -1,4 +1,5 @@
 import Testing
+import Foundation
 @testable import MuStatsKit
 
 @Suite("Power tools")
@@ -36,4 +37,20 @@ struct PowerToolsTests {
         // string ends only where the app means it to.
         #expect(script == #"'/Applications/my \"odd\" app'\\''s copy\\x.app/Contents/Resources/MuStatsFanHelper' --install"#)
     }
+
+    @Test("the Tools tab is shown unless the user hides it")
+    func toolsTabDefault() throws {
+        let panel = try JSONDecoder().decode(PanelSettings.self, from: Data("{}".utf8))
+        #expect(panel.showsTools)
+        let hidden = try JSONDecoder().decode(PanelSettings.self, from: Data(#"{"showsTools":false}"#.utf8))
+        #expect(!hidden.showsTools)
+    }
+
+    @Test("settings saved by a version with widgets still load, the rest intact")
+    func oldWidgetKeyIgnored() throws {
+        let json = #"{"schemaVersion":1,"general":{"keepAwake":true},"widgets":{"ringsFollowMenuBar":false}}"#
+        let settings = try JSONDecoder().decode(Settings.self, from: Data(json.utf8))
+        #expect(settings.general.keepAwake)
+    }
+
 }

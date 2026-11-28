@@ -12,16 +12,20 @@ public final class SettingsWindowController: NSObject, NSWindowDelegate {
     /// Shared with the threshold monitor, so the notifications pane reports the same
     /// grant the alerts actually depend on rather than a second opinion.
     private let authority: NotificationAuthority?
+    /// The Tools pane's switches act through it: helper install, removal and status.
+    private let powerTools: PowerTools?
     private var window: NSWindow?
     private var initialTab: SettingsTab?
 
     public init(engine: MetricsEngine, settings: SettingsStore,
                 updater: SoftwareUpdater? = nil,
-                authority: NotificationAuthority? = nil) {
+                authority: NotificationAuthority? = nil,
+                powerTools: PowerTools? = nil) {
         self.engine = engine
         self.settings = settings
         self.updater = updater
         self.authority = authority
+        self.powerTools = powerTools
         super.init()
     }
 
@@ -64,6 +68,7 @@ public final class SettingsWindowController: NSObject, NSWindowDelegate {
         let root = SettingsRootView(settings: settings, engine: engine,
                                     updater: updater,
                                     authority: authority,
+                                    powerTools: powerTools,
                                     initialTab: initialTab) { [weak window] tab in
             window?.title = tab.label
         }
@@ -116,6 +121,7 @@ struct SettingsRootView: View {
     let updater: SoftwareUpdater?
     /// Nil for the same reason: `UNUserNotificationCenter` traps outside an app bundle.
     let authority: NotificationAuthority?
+    let powerTools: PowerTools?
     /// Lets the window title follow the selected pane, which is what System
     /// Settings does and what `navigationTitle` used to give us for free.
     var onPaneChange: ((SettingsTab) -> Void)?
@@ -135,12 +141,13 @@ struct SettingsRootView: View {
     private static let titlebarInset: CGFloat = 28
 
     init(settings: SettingsStore, engine: MetricsEngine? = nil, updater: SoftwareUpdater? = nil,
-         authority: NotificationAuthority? = nil,
+         authority: NotificationAuthority? = nil, powerTools: PowerTools? = nil,
          initialTab: SettingsTab? = nil, onPaneChange: ((SettingsTab) -> Void)? = nil) {
         self.settings = settings
         self.engine = engine
         self.updater = updater
         self.authority = authority
+        self.powerTools = powerTools
         self.onPaneChange = onPaneChange
         _tab = State(initialValue: initialTab ?? SettingsTab.renderDefault)
     }
@@ -282,7 +289,7 @@ struct SettingsRootView: View {
         case .notifications: NotificationsPane(settings: settings, engine: engine,
                                                authority: authority)
         case .panel: PanelPane(settings: settings)
-        case .widgets: WidgetsPane(settings: settings)
+        case .tools: ToolsPane(settings: settings, powerTools: powerTools)
         case .shortcuts: ShortcutsPane(settings: settings)
         case .about: AboutPane(settings: settings, engine: engine, updater: updater)
         }

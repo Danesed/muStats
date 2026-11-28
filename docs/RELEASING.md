@@ -42,7 +42,7 @@ not need Apple. Once a Developer ID exists, drop `--adhoc` and the cask's
 ## Each release
 
 1. Bump `CFBundleShortVersionString` (and `CFBundleVersion`, a whole number that only
-   grows) in `Resources/Info.plist` and in `Resources/Widgets/Info.plist`.
+   grows) in `Resources/Info.plist`.
 2. Write the notes under `## <version>` in `CHANGELOG.md`.
 3. Run `Scripts/release.sh` (or `Scripts/release.sh --adhoc`, see above). It builds, signs every nested binary, notarizes and staples
    the app and the dmg, signs the dmg for Sparkle, and adds the release to

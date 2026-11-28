@@ -21,7 +21,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// The app has no windows in the ordinary sense; never quit because the panel closed.
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 
-    /// `mustats://open/<module>` opens the panel on that module for a widget;
+    /// `mustats://open/<module>` opens the panel on that module, for links and scripts;
     /// `mustats://toggle/<module>` performs the row-click toggle, for automation.
     func application(_ application: NSApplication, open urls: [URL]) {
         for url in urls {

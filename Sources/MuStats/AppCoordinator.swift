@@ -18,7 +18,6 @@ final class AppCoordinator {
     private let hotKeys: GlobalHotKeyCenter
     private let updater: SoftwareUpdater
     private let updateAnnouncer: UpdateAnnouncer
-    private let widgetBridge: WidgetBridge
     private let powerTools: PowerTools
     /// Set from `MUSTATS_DEMO`: the app runs on fixture data for screenshots.
     private let demo: OffscreenRenderer.Scenario?
@@ -68,11 +67,11 @@ final class AppCoordinator {
         self.panel = PanelController(engine: engine, settings: store, updates: updater,
                                      powerTools: powerTools)
         self.settingsWindow = SettingsWindowController(engine: engine, settings: store,
-                                                      updater: updater, authority: authority)
+                                                      updater: updater, authority: authority,
+                                                      powerTools: powerTools)
         self.thresholdMonitor = ThresholdMonitor(engine: engine, settings: store, authority: authority)
         self.updateAnnouncer = UpdateAnnouncer(updates: updater, authority: authority)
         self.hotKeys = GlobalHotKeyCenter(settings: store)
-        self.widgetBridge = WidgetBridge(store: store)
     }
 
     // MARK: Lifecycle
@@ -118,7 +117,7 @@ final class AppCoordinator {
         // only when it finds something.
         updater.start()
         updateAnnouncer.start()
-        widgetBridge.start()
+        Self.removeWidgetPayload(beside: settingsStore.settingsFileURL)
 
         registerSystemObservers()
         // The system follows the stored preference, and then the preference follows the
@@ -132,7 +131,7 @@ final class AppCoordinator {
     }
 
     /// Fixture data in the real windows, with nothing sampled, scheduled or sent:
-    /// no alerts, no update checks, no widget payload and no login item.
+    /// no alerts, no update checks and no login item.
     private func startDemo(_ scenario: OffscreenRenderer.Scenario) {
         engine.loadFixture(snapshot: scenario.snapshot, history: scenario.history,
                            dayHistory: scenario.dayHistory(),
@@ -181,7 +180,7 @@ final class AppCoordinator {
                      on: statusItem.anchorScreen)
     }
 
-    /// Open the panel with `module` expanded, as a widget asks for.
+    /// Open the panel with `module` expanded, as a `mustats://open/<module>` link asks for.
     func openPanel(on module: PanelModule) {
         let anchor = statusItem.anchorRect
         panelAnchor = anchor
@@ -319,4 +318,12 @@ final class AppCoordinator {
                 }
         })
     }
+
+    /// The desktop widgets are gone; so is the file the app wrote for them. Removed
+    /// on launch, where it costs one missing-file check once it has gone.
+    private static func removeWidgetPayload(beside settingsFile: URL) {
+        let payload = settingsFile.deletingLastPathComponent().appendingPathComponent("widget.json")
+        try? FileManager.default.removeItem(at: payload)
+    }
+
 }

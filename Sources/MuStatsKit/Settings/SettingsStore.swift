@@ -101,13 +101,16 @@ public final class SettingsStore {
             case .notifications: s.notifications = NotificationSettings()
             case .shortcuts: s.shortcuts = ShortcutSettings()
             case .theme: s.theme = ThemeSettings()
-            case .widgets: s.widgets = WidgetSettings()
+            case .tools:
+                // The tools' switches live in General; resetting Tools turns them off.
+                s.general.keepAwake = false
+                s.general.fansMaximum = false
             }
         }
     }
 
     public enum SettingsSection: String, Sendable, CaseIterable {
-        case general, menuBar, panel, charts, notifications, shortcuts, theme, widgets
+        case general, menuBar, panel, charts, notifications, shortcuts, theme, tools
 
         /// What this subtree is called in the window. Here rather than in the UI layer
         /// because the reset menu lists sections, not panes — one pane now edits more
@@ -121,7 +124,7 @@ public final class SettingsStore {
             case .notifications: return "Notifications"
             case .shortcuts: return "Shortcuts"
             case .theme: return "Colors"
-            case .widgets: return "Widgets"
+            case .tools: return "Tools"
             }
         }
     }
