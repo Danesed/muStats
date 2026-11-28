@@ -34,7 +34,7 @@ struct PanelPane: View {
             } footer: {
                 SettingsFootnote("Today is the day's CPU with its notable moments. Chip lights up the cores, "
                                  + "GPU and memory with their real load, and is drawn only while its tab is open. "
-                                 + "Tools keeps the Mac awake and sets the fans. A tool you turned on stays on "
+                                 + "Tools keeps the Mac awake, sets the fans and the volume of single apps. A tool you turned on stays on "
                                  + "when the tab is hidden.")
             }
 

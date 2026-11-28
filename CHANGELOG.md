@@ -22,6 +22,10 @@ headings exactly as they are below.
 - Move to Efficiency Cores, on the same menu, keeps a process running on the efficiency
   cores (background priority on Intel) to cut heat, fan noise and battery use. Every
   process moved goes back when μStats quits, or at the next launch after a crash.
+- Sound by app, in Tools: one lever per app that is playing, from Mute to 100%, kept
+  for the next time that app plays. μStats handles an app's sound only while its lever
+  is below 100%; with every app at 100% nothing runs. macOS 14.4 or later. macOS asks
+  once for the System Audio Recording permission; the sound is never recorded.
 
 ### Improved
 
