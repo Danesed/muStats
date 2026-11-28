@@ -6,6 +6,27 @@
         <description>μStats releases.</description>
         <language>en</language>
         <item>
+            <title>0.2.5</title>
+            <sparkle:version>9</sparkle:version>
+            <sparkle:shortVersionString>0.2.5</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <pubDate>Sat, 28 Nov 2026 01:03:16 +0000</pubDate>
+            <sparkle:fullReleaseNotesLink>https://github.com/Danesed/muStats/blob/main/CHANGELOG.md</sparkle:fullReleaseNotesLink>
+            <description sparkle:format="markdown">### New
+
+- Keep the Mac awake is a slider: 15 minutes to 8 hours, or Always at the far right. It starts when you let go and counts down to the second, 2h 59m 59s, with the slider.
+- Fan speed is a slider too, on Apple silicon: Auto, 10% to 90% of each fan's range with the speed it means in rpm, or Max at the far right. The fans go back to Auto when you quit μStats or if the Mac gets hot. The fan helper from 0.2.4 needs Update Helper once.
+- On a Force Touch trackpad the sliders tick at every step and click at both ends.
+- Settings has a Tools pane with the same two sliders, and the fan helper's set up and removal.
+- Panel &gt; Tabs can hide the Tools tab. A tool you turned on stays on while the tab is hidden.
+
+### Improved
+
+- The desktop widgets are gone, with their Settings pane. μStats no longer installs a widget extension, and the app is smaller for it. If a μStats widget is still on the desktop, Control-click it and choose Remove Widget.
+</description>
+            <enclosure url="https://github.com/Danesed/muStats/releases/download/v0.2.5/muStats.dmg" sparkle:edSignature="4YROiclGNIIs0V9k/3GqhozqJ7n1CVqt+8xbEULJrxPC1BwLbFOLruXgis4V14yK7UhbnpFt248QVcoc/GpoBA==" length="9583064" type="application/octet-stream" />
+        </item>
+        <item>
             <title>0.2.4</title>
             <sparkle:version>8</sparkle:version>
             <sparkle:shortVersionString>0.2.4</sparkle:shortVersionString>
