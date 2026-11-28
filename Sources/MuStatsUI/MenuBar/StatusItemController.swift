@@ -57,6 +57,9 @@ public final class StatusItemController {
 
     private let engine: MetricsEngine
     private let settings: SettingsStore
+    /// The tools whose state the pills report. Nil where nothing owns them, and the
+    /// pills are then drawn from the settings alone.
+    private let powerTools: PowerTools?
     private var hosted: [Hosted] = []
     private var layout: MenuBarItemLayout?
     /// The item the user last clicked. Everything anchored to "the status item" means
@@ -74,9 +77,10 @@ public final class StatusItemController {
         let content: MenuBarContentView
     }
 
-    public init(engine: MetricsEngine, settings: SettingsStore) {
+    public init(engine: MetricsEngine, settings: SettingsStore, powerTools: PowerTools? = nil) {
         self.engine = engine
         self.settings = settings
+        self.powerTools = powerTools
     }
 
     // MARK: Installation
@@ -90,6 +94,7 @@ public final class StatusItemController {
     public func remove() {
         renderTask?.cancel()
         renderTask = nil
+        scheduleCountdownRefresh(at: nil)
         tearDownItems()
         layout = nil
     }
@@ -236,9 +241,13 @@ public final class StatusItemController {
     /// rather than timer-driven: no snapshot, no redraw, no wakeup.
     private func beginRendering() {
         renderTask?.cancel()
-        let changes = ObservedChanges { [engine, settings] in
+        let changes = ObservedChanges { [engine, settings, powerTools] in
             _ = engine.snapshot
             _ = settings.revision
+            // What the pills draw beyond the settings. Both change a handful of
+            // times a session, when a tool is switched.
+            _ = powerTools?.keepAwakeActive
+            _ = powerTools?.lidClosedActive
         }
         renderTask = Task { @MainActor [weak self] in
             for await _ in changes {
@@ -252,12 +261,27 @@ public final class StatusItemController {
         // Settings are read here rather than watched separately, so the combine switch
         // takes effect on the same pass that redraws the numbers under it.
         syncLayout()
-        guard !hosted.isEmpty else { return }
-        var model = MenuBarRenderModel(snapshot: steadied(engine.snapshot),
-                                       history: engine.history,
-                                       settings: settings.settings,
-                                       isStale: engine.isStale)
+        guard !hosted.isEmpty else {
+            scheduleCountdownRefresh(at: nil)
+            return
+        }
+        let now = Date()
+        var model = MenuBarRenderModel(
+            snapshot: steadied(engine.snapshot),
+            history: engine.history,
+            settings: settings.settings,
+            isStale: engine.isStale,
+            toolState: powerTools.map {
+                .init(keepAwakeActive: $0.keepAwakeActive, lidClosedActive: $0.lidClosedActive)
+            },
+            now: now)
         stabilizer.apply(&model)
+        // Only a timed session drawn as a pill has a text that moves on its own.
+        let until = model.tools.contains { $0.kind == .keepAwake }
+            ? settings.settings.general.keepAwakeUntil : nil
+        scheduleCountdownRefresh(at: until.flatMap {
+            MenuBarToolPill.nextCountdownChange(until: $0, now: now)
+        })
         for entry in hosted {
             let slice = StatusItemController.slice(model, readout: entry.readout)
             // Read out whether or not the drawing changed: a bar's number is spoken but
@@ -269,6 +293,38 @@ public final class StatusItemController {
             guard entry.content.update(with: slice) else { continue }
             let width = entry.content.intrinsicContentSize.width
             if entry.item.length != width { entry.item.length = width }
+        }
+    }
+
+    /// The one sleep until the keep-awake pill's minute changes. See
+    /// `scheduleCountdownRefresh(at:)`.
+    private var countdownTask: Task<Void, Never>?
+    private var countdownDate: Date?
+
+    /// Arranges one more pass through `render()` at `date`, the moment the keep-awake
+    /// pill's text next changes, or none for nil.
+    ///
+    /// The engine's samples already bring `render()` round, but the engine slows down
+    /// and stops when nobody is looking at a number, and the countdown must not drift
+    /// with it. So this is one sleep to the minute's edge, replaced only when that
+    /// edge moves, the same shape as the session's own expiry in `PowerTools`. Nothing
+    /// ticks: with no timed session on the bar there is no task at all, and with one
+    /// there is a single wake-up a minute that goes through the render path the item
+    /// already has.
+    private func scheduleCountdownRefresh(at date: Date?) {
+        guard date != countdownDate else { return }
+        countdownDate = date
+        countdownTask?.cancel()
+        guard let date else { countdownTask = nil; return }
+        countdownTask = Task { @MainActor [weak self] in
+            // A second of tolerance lets the system fold the wake-up into one it was
+            // making anyway; a pill a second late on its minute is not something
+            // anyone can see.
+            try? await Task.sleep(for: .seconds(max(0, date.timeIntervalSinceNow)),
+                                  tolerance: .seconds(1))
+            guard !Task.isCancelled, let self else { return }
+            self.countdownDate = nil
+            self.render()
         }
     }
 
@@ -319,6 +375,9 @@ public final class StatusItemController {
         guard let readout else { return model }
         var slice = model
         slice.items = model.items.filter { $0.id == readout }
+        // The pills end the run of readouts, so with separate items they ride on the
+        // last one rather than being drawn once per item.
+        if readout != model.items.last?.id { slice.tools = [] }
         return slice
     }
 

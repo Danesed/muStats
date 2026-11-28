@@ -314,6 +314,10 @@ public struct MenuBarSettings: Sendable, Codable, Equatable {
     /// A colour of the user's own per ring, outermost first, over the set's; nil keeps
     /// the set's. Always three entries, whatever the number of rings.
     public var customRingColors: [ThemeColor?]
+    /// A small pill at the end of the bar for each tool that is on: keep awake and
+    /// the fan speed. On by default, because a Mac held awake or fans held up are
+    /// states worth seeing without opening the panel; a tool that is off draws nothing.
+    public var showsActiveTools: Bool
 
     public static let defaultRingMetrics: [MenuBarMetric] = [.cpuUsage, .memoryUsage, .diskUsage]
     public static let maximumRings = 3
@@ -341,7 +345,8 @@ public struct MenuBarSettings: Sendable, Codable, Equatable {
                 showsRings: Bool = false,
                 ringMetrics: [MenuBarMetric] = MenuBarSettings.defaultRingMetrics,
                 ringColors: RingColors = .aurora,
-                customRingColors: [ThemeColor?] = []) {
+                customRingColors: [ThemeColor?] = [],
+                showsActiveTools: Bool = true) {
         self.items = items
         self.usesCombinedItem = usesCombinedItem
         self.isVisible = isVisible
@@ -350,6 +355,7 @@ public struct MenuBarSettings: Sendable, Codable, Equatable {
         self.ringMetrics = MenuBarSettings.sanitizedRings(ringMetrics)
         self.ringColors = ringColors
         self.customRingColors = MenuBarSettings.sanitizedRingColors(customRingColors)
+        self.showsActiveTools = showsActiveTools
     }
 
     public static func sanitizedRingColors(_ colors: [ThemeColor?]) -> [ThemeColor?] {
@@ -394,7 +400,7 @@ public struct MenuBarSettings: Sendable, Codable, Equatable {
 
     private enum CodingKeys: String, CodingKey {
         case items, usesCombinedItem, isVisible, showsBatteryPercentage, showsRings, ringMetrics
-        case ringColors, customRingColors
+        case ringColors, customRingColors, showsActiveTools
     }
 
     /// Files written before the packing settings were removed still load: the keys
@@ -412,6 +418,7 @@ public struct MenuBarSettings: Sendable, Codable, Equatable {
         ringMetrics = MenuBarSettings.sanitizedRings(c.value(.ringMetrics, or: MenuBarSettings.defaultRingMetrics))
         ringColors = c.value(.ringColors, or: RingColors.aurora)
         customRingColors = MenuBarSettings.sanitizedRingColors(c.value(.customRingColors, or: []))
+        showsActiveTools = c.value(.showsActiveTools, or: true)
     }
 }
 

@@ -127,10 +127,18 @@ public enum OffscreenRenderer {
            let colors = RingColors(rawValue: raw) {
             settings.menuBar.ringColors = colors
         }
+        PreviewEngine.applyToolEnvironment(to: &settings)
+        // `MUSTATS_RENDER_LID=1` renders keep awake as held with the lid closed, which
+        // only the helper can report and no setting stands in for.
+        let lidHeld = ProcessInfo.processInfo.environment["MUSTATS_RENDER_LID"] != nil
         var model = MenuBarRenderModel(snapshot: request.scenario.snapshot,
                                        history: request.scenario.history,
                                        settings: settings,
-                                       isStale: false)
+                                       isStale: false,
+                                       toolState: lidHeld
+                                           ? .init(keepAwakeActive: settings.general.keepAwake,
+                                                   lidClosedActive: true)
+                                           : nil)
         let view = MenuBarContentView(frame: .zero)
         view.appearance = appearance
         view.update(with: model)
@@ -350,19 +358,26 @@ enum PreviewEngine {
         if ProcessInfo.processInfo.environment["MUSTATS_RINGS"] != nil {
             store.update { $0.menuBar.showsRings = true }
         }
+        store.update { applyToolEnvironment(to: &$0) }
+        storeCache[key] = store
+        return store
+    }
+
+    /// The tools, as the environment asks for them. Shared by the panel's store and
+    /// the menu bar render, which builds its model from settings and has no store.
+    static func applyToolEnvironment(to settings: inout MuStatsKit.Settings) {
         // `MUSTATS_RENDER_AWAKE=83` renders a keep-awake session with 83 minutes left;
         // `always` renders one with no end.
         if let awake = ProcessInfo.processInfo.environment["MUSTATS_RENDER_AWAKE"] {
-            store.update {
-                $0.general.keepAwake = true
-                $0.general.keepAwakeUntil = Double(awake).map { Date().addingTimeInterval($0 * 60) }
-            }
+            settings.general.keepAwake = true
+            settings.general.keepAwakeUntil = Double(awake).map { Date().addingTimeInterval($0 * 60) }
         }
-        if ProcessInfo.processInfo.environment["MUSTATS_RENDER_FANS"] != nil {
-            store.update { $0.general.fanPercent = 40 }
+        // `MUSTATS_RENDER_FANS=1` renders the fans held at 40%; a number from 1 to
+        // 100 renders that share.
+        if let fans = ProcessInfo.processInfo.environment["MUSTATS_RENDER_FANS"] {
+            let share = Int(fans) ?? 1
+            settings.general.fanPercent = share > 1 ? min(share, 100) : 40
         }
-        storeCache[key] = store
-        return store
     }
 
     static func make(_ request: OffscreenRenderer.Request) -> MetricsEngine {

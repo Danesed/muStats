@@ -11,6 +11,9 @@ headings exactly as they are below.
 - Keep the Mac awake can go on with the lid closed. The Mac keeps running shut, even in
   a bag, and stops on its own at 20% battery or when it gets hot. It needs the helper,
   which now works on every Mac, Intel included.
+- The menu bar shows a small pill for each tool that is on: the cup with the time left
+  (∞ for Always, filled with the lid closed) and the fan with its share. Settings >
+  Menu Bar > Show active tools turns them off.
 
 ### Improved
 

@@ -27,6 +27,7 @@ public final class MenuBarContentView: NSView {
 
     private var model: MenuBarRenderModel?
     private var placements: [Placement] = []
+    private var pillPlacements: [PillPlacement] = []
     private var cachedWidth: CGFloat = 0
 
     private var fonts = FontSet(monospacedDigits: true)
@@ -145,6 +146,16 @@ public final class MenuBarContentView: NSView {
             CGPoint(x: 1.00, y: 0.55),
             CGPoint(x: 0.55, y: 0.55),
         ]
+        /// The tool pills: a capsule with a glyph and a few characters, one per tool
+        /// that is on. Fourteen tall leaves four points of bar above and below, the
+        /// air the stacked type gets, and is the least that holds ten-point text
+        /// with room to round the ends.
+        static let pillHeight: CGFloat = 14
+        static let pillStroke: CGFloat = 1
+        /// Outline to ink at each end. More than the gap above and below the text,
+        /// because the ends are half-circles and a glyph set closer sits in the curve.
+        static let pillInset: CGFloat = 5
+        static let pillSymbolSize: CGFloat = 8
         /// Captions and direction glyphs support the number; they never compete with it.
         static let captionAlpha: CGFloat = 0.65
         static let unavailableAlpha: CGFloat = 0.4
@@ -214,6 +225,7 @@ public final class MenuBarContentView: NSView {
         // Spoken, never drawn, and exact to the byte, so it changed on every tick.
         // The spoken value reaches the button separately; see `StatusItemController`.
         for index in model.items.indices { model.items[index].accessibilityLabel = "" }
+        for index in model.tools.indices { model.tools[index].accessibilityLabel = "" }
         for index in model.items.indices
         where !model.items[index].style.drawsValue && !model.items[index].isUnavailable {
             model.items[index].primary.valueText = ""
@@ -236,7 +248,11 @@ public final class MenuBarContentView: NSView {
     /// per model change. `draw` then does nothing but snap and paint.
     private func layOut(_ model: MenuBarRenderModel) {
         placements.removeAll(keepingCapacity: true)
-        guard !model.items.isEmpty || model.rings != nil else { cachedWidth = 0; return }
+        pillPlacements.removeAll(keepingCapacity: true)
+        guard !model.items.isEmpty || model.rings != nil || !model.tools.isEmpty else {
+            cachedWidth = 0
+            return
+        }
 
         // The rings lead, at a width fixed whatever the readings: they fill, they
         // never grow. Any readouts follow them a readout's gap apart.
@@ -259,6 +275,26 @@ public final class MenuBarContentView: NSView {
             content += geometry.width
         }
 
+        // The pills close the run. A readout's gap sets the group apart from the
+        // numbers, and the pills pack as the bars do, so two of them read as one
+        // group of tools rather than as two more readouts.
+        for (index, pill) in model.tools.enumerated() {
+            if index > 0 {
+                content += Layout.partGap
+            } else if content > 0 {
+                content += CGFloat(model.spacing)
+            }
+            let glyph = symbol(named: pill.symbolName, pointSize: Layout.pillSymbolSize)
+            let glyphWidth = glyph.map { ceil($0.size.width) } ?? 0
+            var textWidth = width(pill.text, role: .pill)
+            if model.usesFixedWidth { textWidth = max(textWidth, width(pill.widestText, role: .pill)) }
+            let width = Layout.pillInset * 2 + glyphWidth
+                + (glyphWidth > 0 ? Layout.glyphGap : 0) + textWidth
+            pillPlacements.append(PillPlacement(pill: pill, x: content, width: width,
+                                                glyphWidth: glyphWidth, textWidth: textWidth))
+            content += width
+        }
+
         // Rounding the total up and then centring the content inside it is what keeps
         // the leading and trailing padding equal. Adding a fixed inset to each side and
         // rounding the sum leaves the remainder on one edge, which reads as the item
@@ -267,6 +303,17 @@ public final class MenuBarContentView: NSView {
         let origin = ((cachedWidth - content) / 2).rounded()
         ringsOrigin = origin
         for index in placements.indices { placements[index].x += origin }
+        for index in pillPlacements.indices { pillPlacements[index].x += origin }
+    }
+
+    /// One pill and the widths of its parts, measured once per model change.
+    private struct PillPlacement {
+        let pill: MenuBarToolPill
+        var x: CGFloat
+        let width: CGFloat
+        let glyphWidth: CGFloat
+        /// The slot the text is centred in: its reserved width, not its live one.
+        let textWidth: CGFloat
     }
 
     /// Where the rings' circle starts, when there are rings.
@@ -469,7 +516,7 @@ public final class MenuBarContentView: NSView {
     /// copying pixels, turns 46 of those into a single image blit.
     public override func draw(_ dirtyRect: NSRect) {
         guard let model, let context = NSGraphicsContext.current?.cgContext else { return }
-        guard !placements.isEmpty || model.rings != nil else { return }
+        guard !placements.isEmpty || !pillPlacements.isEmpty || model.rings != nil else { return }
         // The device transform, not the CTM: a layer-backed view on a Retina display is
         // often handed a context whose CTM is identity while its layer is 2x, and a
         // bitmap sized off the CTM was then rendered at 1x and stretched, visibly soft
@@ -529,6 +576,9 @@ public final class MenuBarContentView: NSView {
         }
         for placement in placements {
             draw(placement, palette: palette, scale: scale, context: context)
+        }
+        for placement in pillPlacements {
+            drawPill(placement, ink: palette.base, scale: scale, context: context)
         }
         context.restoreGState()
     }
@@ -864,6 +914,73 @@ public final class MenuBarContentView: NSView {
         }
     }
 
+    // MARK: Tool pills
+
+    /// One active tool: a capsule in the bar's own ink holding a glyph and a few
+    /// characters. Outlined normally, and solid with its contents knocked out when the
+    /// pill is `isFilled`.
+    ///
+    /// The contents are cleared out of the solid capsule rather than painted in a
+    /// background colour, for the reason the battery's digits are: what is behind the
+    /// item is the wallpaper or the selection colour, and clearing is right in both.
+    /// The glyph is a mask rather than a tinted image so the same shape serves both
+    /// passes.
+    private func drawPill(_ placement: PillPlacement, ink: NSColor,
+                          scale: CGFloat, context: CGContext) {
+        let pill = placement.pill
+        let line = max(Layout.pillStroke, 1 / scale)
+        let outer = snapped(CGRect(x: placement.x, y: bounds.midY - Layout.pillHeight / 2,
+                                   width: placement.width, height: Layout.pillHeight),
+                            scale: scale)
+
+        // A layer of its own, so the knocked-out pass clears this pill's ink and not
+        // the readouts already drawn beside it.
+        context.saveGState()
+        context.clip(to: outer)
+        context.beginTransparencyLayer(auxiliaryInfo: nil)
+
+        if pill.isFilled {
+            context.addPath(CGPath(roundedRect: outer, cornerWidth: outer.height / 2,
+                                   cornerHeight: outer.height / 2, transform: nil))
+            context.setFillColor(ink.cgColor)
+            context.fillPath()
+            context.setBlendMode(.clear)
+        } else {
+            let shell = outer.insetBy(dx: line / 2, dy: line / 2)
+            context.addPath(CGPath(roundedRect: shell, cornerWidth: shell.height / 2,
+                                   cornerHeight: shell.height / 2, transform: nil))
+            context.setStrokeColor(ink.withAlphaComponent(
+                ink.alphaComponent * Layout.batteryShellAlpha).cgColor)
+            context.setLineWidth(line)
+            context.strokePath()
+        }
+
+        var x = outer.minX + Layout.pillInset
+        if placement.glyphWidth > 0,
+           let glyph = symbolMask(named: pill.symbolName, pointSize: Layout.pillSymbolSize,
+                                  scale: scale) {
+            let rect = CGRect(x: snap(x, scale),
+                              y: snap(outer.midY - glyph.size.height / 2, scale),
+                              width: glyph.size.width, height: glyph.size.height)
+            context.saveGState()
+            context.clip(to: rect, mask: glyph.image)
+            context.setFillColor(ink.cgColor)
+            context.fill(rect)
+            context.restoreGState()
+            x += placement.glyphWidth + Layout.glyphGap
+        }
+
+        // Centred in its reserved slot: a pill is a symmetric shape, and text hung off
+        // one side of it leaves the capsule looking lopsided.
+        let textWidth = width(pill.text, role: .pill)
+        drawText(pill.text, role: .pill, x: x + (placement.textWidth - textWidth) / 2,
+                 baseline: outer.midY - fonts[.pill].capHeight / 2,
+                 color: ink.cgColor, scale: scale, context: context)
+
+        context.endTransparencyLayer()
+        context.restoreGState()
+    }
+
     // MARK: Bar
 
     /// Draws the level bar: a rounded shell as tall as its stacked caption, filled
@@ -1100,10 +1217,16 @@ public final class MenuBarContentView: NSView {
     /// decided per pass, so only the alpha matters. Nil if the symbol lookup fails, and
     /// the battery is then drawn without it.
     private func plugGlyph(scale: CGFloat) -> (image: CGImage, size: CGSize)? {
-        let name = "powerplug.portrait.fill"
-        guard let template = symbol(named: name, pointSize: Layout.batteryPlugPointSize),
-              let tinted = tinted(SymbolAsset(name: name,
-                                              pointSize: Layout.batteryPlugPointSize,
+        symbolMask(named: "powerplug.portrait.fill", pointSize: Layout.batteryPlugPointSize,
+                   scale: scale)
+    }
+
+    /// A symbol's silhouette as a clip mask, for drawing that has to both paint the
+    /// shape and clear it. Only the alpha matters; the colour is decided per pass.
+    private func symbolMask(named name: String, pointSize: CGFloat,
+                            scale: CGFloat) -> (image: CGImage, size: CGSize)? {
+        guard let template = symbol(named: name, pointSize: pointSize),
+              let tinted = tinted(SymbolAsset(name: name, pointSize: pointSize,
                                               template: template),
                                   color: .black, scale: scale),
               let rep = tinted.representations.first as? NSBitmapImageRep,
@@ -1441,6 +1564,10 @@ public final class MenuBarContentView: NSView {
         /// whatever the rest of the bar is set in: the number is knocked out of solid
         /// ink, and a regular stem does not survive that at 1x.
         case batteryValue
+        /// The text inside a tool pill: the stacked size, which is what fits a
+        /// fourteen-point capsule, and medium, because it is knocked out of solid ink
+        /// in the filled pill and a regular stem thins there.
+        case pill
     }
 
     private struct FontSet {
@@ -1450,6 +1577,7 @@ public final class MenuBarContentView: NSView {
         let stackedCaption: NSFont
         let sideLabel: NSFont
         let batteryValue: NSFont
+        let pill: NSFont
 
         init(monospacedDigits: Bool) {
             batteryValue = .monospacedDigitSystemFont(ofSize: Layout.batteryValueFontSize,
@@ -1466,6 +1594,9 @@ public final class MenuBarContentView: NSView {
             stackedCaption = .systemFont(ofSize: Design.MenuBar.stackedCaptionFontSize,
                                          weight: .medium)
             sideLabel = .systemFont(ofSize: Design.MenuBar.sideLabelFontSize, weight: .medium)
+            pill = monospacedDigits
+                ? .monospacedDigitSystemFont(ofSize: stacked, weight: .medium)
+                : .systemFont(ofSize: stacked, weight: .medium)
         }
 
         subscript(role: FontRole) -> NSFont {
@@ -1476,6 +1607,7 @@ public final class MenuBarContentView: NSView {
             case .stackedCaption: return stackedCaption
             case .sideLabel: return sideLabel
             case .batteryValue: return batteryValue
+            case .pill: return pill
             }
         }
     }

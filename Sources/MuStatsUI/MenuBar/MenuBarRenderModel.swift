@@ -158,15 +158,29 @@ public struct MenuBarRenderModel: Equatable, Sendable {
     /// Set when the bar shows rings, drawn ahead of the readouts.
     public var rings: RingsReading?
 
+    /// One pill per active tool, drawn after the readouts. Empty when no tool is on
+    /// or the user has turned the pills off.
+    public var tools: [MenuBarToolPill]
+
     public var accessibilityDescription: String {
-        ([rings?.accessibilityLabel].compactMap { $0 } + items.map(\.accessibilityLabel))
+        ([rings?.accessibilityLabel].compactMap { $0 } + items.map(\.accessibilityLabel)
+            + tools.map(\.accessibilityLabel))
             .joined(separator: ", ")
     }
 
+    /// - Parameters:
+    ///   - toolState: what `PowerTools` really holds. Nil where there is none, and
+    ///     the pills are then drawn from the settings alone.
+    ///   - now: the moment the keep-awake countdown is read against.
     public init(snapshot: SystemSnapshot,
                 history: MetricHistory,
                 settings: Settings,
-                isStale: Bool) {
+                isStale: Bool,
+                toolState: MenuBarToolPill.State? = nil,
+                now: Date = Date()) {
+        self.tools = settings.menuBar.showsActiveTools
+            ? MenuBarToolPill.pills(general: settings.general, state: toolState, now: now)
+            : []
         let formatter = MetricFormatter(settings: settings.general)
         self.spacing = MenuBarSettings.itemSpacing
         self.usesMonospacedDigits = MenuBarSettings.usesMonospacedDigits

@@ -62,8 +62,10 @@ final class AppCoordinator {
         self.settingsStore = store
         self.engine = engine
         self.updater = updater
-        self.statusItem = StatusItemController(engine: engine, settings: store)
-        self.powerTools = PowerTools(settings: store)
+        let powerTools = PowerTools(settings: store)
+        self.powerTools = powerTools
+        self.statusItem = StatusItemController(engine: engine, settings: store,
+                                               powerTools: powerTools)
         self.panel = PanelController(engine: engine, settings: store, updates: updater,
                                      powerTools: powerTools)
         self.settingsWindow = SettingsWindowController(engine: engine, settings: store,

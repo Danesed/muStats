@@ -315,6 +315,8 @@
 "Show in the menu bar" = "Mostra nella barra dei menu";
 "Show on all spaces" = "Mostra su tutte le scrivanie";
 "Show percentage inside the battery" = "Mostra la percentuale dentro la batteria";
+"Show active tools" = "Mostra gli strumenti attivi";
+"A small pill at the end of the readouts while keep awake or the fan speed is on." = "Una piccola pillola in fondo alle letture mentre Mac sveglio o la velocità delle ventole sono attivi.";
 "Show the live chip in the panel" = "Mostra il chip in tempo reale nel pannello";
 "Show the percent sign" = "Mostra il simbolo di percentuale";
 "Show today's events in the panel" = "Mostra gli eventi di oggi nel pannello";

@@ -76,8 +76,12 @@ struct MenuBarPane: View {
                 if settings.settings.menuBar.showsRings {
                     ringPickers
                 }
+                Toggle("Show active tools", isOn: settings.binding(\.menuBar.showsActiveTools))
+                    .disabled(!isVisible)
             } footer: {
                 VStack(alignment: .leading, spacing: Design.Space.xs) {
+                    SettingsFootnote("A small pill at the end of the readouts while keep awake "
+                                     + "or the fan speed is on.")
                     if settings.settings.menuBar.showsRings {
                         SettingsFootnote("The readouts below are shown beside the rings, except those "
                                          + "a ring already shows. Ring colours are in Appearance.")
