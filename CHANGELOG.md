@@ -4,6 +4,21 @@ Each release has up to three groups: New, Improved and Fixed. `Scripts/appcast.p
 this file, so the update window and this page always say the same thing. Keep the
 headings exactly as they are below.
 
+## 0.2.5
+
+### New
+
+- Settings has a Tools pane: keep the Mac awake, and on Apple silicon set up or remove
+  the fan helper and turn full fan speed on or off.
+- Panel > Tabs can hide the Tools tab. A tool you turned on stays on while the tab is
+  hidden.
+
+### Improved
+
+- The desktop widgets are gone, with their Settings pane. μStats no longer installs a
+  widget extension, and the app is smaller for it. If a μStats widget is still on the
+  desktop, Control-click it and choose Remove Widget.
+
 ## 0.2.4
 
 ### New
