@@ -318,6 +318,9 @@ public struct MenuBarSettings: Sendable, Codable, Equatable {
     /// the fan speed. On by default, because a Mac held awake or fans held up are
     /// states worth seeing without opening the panel; a tool that is off draws nothing.
     public var showsActiveTools: Bool
+    /// The cup and the fan inside the tool pills. Off, a pill is its text alone:
+    /// "2h 59", "40%", the narrowest a pill can be.
+    public var showsToolIcons: Bool
 
     public static let defaultRingMetrics: [MenuBarMetric] = [.cpuUsage, .memoryUsage, .diskUsage]
     public static let maximumRings = 3
@@ -346,7 +349,8 @@ public struct MenuBarSettings: Sendable, Codable, Equatable {
                 ringMetrics: [MenuBarMetric] = MenuBarSettings.defaultRingMetrics,
                 ringColors: RingColors = .aurora,
                 customRingColors: [ThemeColor?] = [],
-                showsActiveTools: Bool = true) {
+                showsActiveTools: Bool = true,
+                showsToolIcons: Bool = true) {
         self.items = items
         self.usesCombinedItem = usesCombinedItem
         self.isVisible = isVisible
@@ -356,6 +360,7 @@ public struct MenuBarSettings: Sendable, Codable, Equatable {
         self.ringColors = ringColors
         self.customRingColors = MenuBarSettings.sanitizedRingColors(customRingColors)
         self.showsActiveTools = showsActiveTools
+        self.showsToolIcons = showsToolIcons
     }
 
     public static func sanitizedRingColors(_ colors: [ThemeColor?]) -> [ThemeColor?] {
@@ -400,7 +405,7 @@ public struct MenuBarSettings: Sendable, Codable, Equatable {
 
     private enum CodingKeys: String, CodingKey {
         case items, usesCombinedItem, isVisible, showsBatteryPercentage, showsRings, ringMetrics
-        case ringColors, customRingColors, showsActiveTools
+        case ringColors, customRingColors, showsActiveTools, showsToolIcons
     }
 
     /// Files written before the packing settings were removed still load: the keys
@@ -419,6 +424,7 @@ public struct MenuBarSettings: Sendable, Codable, Equatable {
         ringColors = c.value(.ringColors, or: RingColors.aurora)
         customRingColors = MenuBarSettings.sanitizedRingColors(c.value(.customRingColors, or: []))
         showsActiveTools = c.value(.showsActiveTools, or: true)
+        showsToolIcons = c.value(.showsToolIcons, or: true)
     }
 }
 

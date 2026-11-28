@@ -128,6 +128,10 @@ public enum OffscreenRenderer {
             settings.menuBar.ringColors = colors
         }
         PreviewEngine.applyToolEnvironment(to: &settings)
+        // `MUSTATS_RENDER_NO_TOOL_ICONS=1` renders the tool pills as text alone.
+        if ProcessInfo.processInfo.environment["MUSTATS_RENDER_NO_TOOL_ICONS"] != nil {
+            settings.menuBar.showsToolIcons = false
+        }
         // `MUSTATS_RENDER_LID=1` renders keep awake as held with the lid closed, which
         // only the helper can report and no setting stands in for.
         let lidHeld = ProcessInfo.processInfo.environment["MUSTATS_RENDER_LID"] != nil

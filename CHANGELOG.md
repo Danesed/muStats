@@ -13,7 +13,8 @@ headings exactly as they are below.
   which now works on every Mac, Intel included.
 - The menu bar shows a small pill for each tool that is on: the cup with the time left
   (∞ for Always, filled with the lid closed) and the fan with its share. Settings >
-  Menu Bar > Show active tools turns them off.
+  Menu Bar > Show active tools turns them off, and Icons in the tool pills leaves the
+  text alone.
 
 ### Improved
 

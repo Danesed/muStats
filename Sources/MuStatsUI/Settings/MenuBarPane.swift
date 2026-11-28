@@ -78,6 +78,8 @@ struct MenuBarPane: View {
                 }
                 Toggle("Show active tools", isOn: settings.binding(\.menuBar.showsActiveTools))
                     .disabled(!isVisible)
+                Toggle("Icons in the tool pills", isOn: settings.binding(\.menuBar.showsToolIcons))
+                    .disabled(!isVisible || !settings.settings.menuBar.showsActiveTools)
             } footer: {
                 VStack(alignment: .leading, spacing: Design.Space.xs) {
                     SettingsFootnote("A small pill at the end of the readouts while keep awake "

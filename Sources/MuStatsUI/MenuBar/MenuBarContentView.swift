@@ -284,7 +284,8 @@ public final class MenuBarContentView: NSView {
             } else if content > 0 {
                 content += CGFloat(model.spacing)
             }
-            let glyph = symbol(named: pill.symbolName, pointSize: Layout.pillSymbolSize)
+            let glyph = pill.symbolName.isEmpty ? nil
+                : symbol(named: pill.symbolName, pointSize: Layout.pillSymbolSize)
             let glyphWidth = glyph.map { ceil($0.size.width) } ?? 0
             var textWidth = width(pill.text, role: .pill)
             if model.usesFixedWidth { textWidth = max(textWidth, width(pill.widestText, role: .pill)) }

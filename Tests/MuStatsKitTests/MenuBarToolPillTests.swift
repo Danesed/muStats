@@ -108,4 +108,18 @@ struct MenuBarToolPillTests {
         view.update(with: model(shown))
         #expect(view.intrinsicContentSize.width > bare)
     }
+
+    @Test("icons are on unless turned off, and off leaves the text alone")
+    func toolIconsSetting() throws {
+        let old = try JSONDecoder().decode(MenuBarSettings.self, from: Data("{}".utf8))
+        #expect(old.showsToolIcons)
+        var settings = Settings()
+        settings.general.fanPercent = 40
+        settings.menuBar.showsToolIcons = false
+        let model = MenuBarRenderModel(snapshot: .empty, history: MetricHistory(), settings: settings,
+                                       isStale: false)
+        #expect(model.tools.map(\.symbolName) == [""])
+        #expect(model.tools.map(\.text) == ["40%"])
+    }
+
 }
