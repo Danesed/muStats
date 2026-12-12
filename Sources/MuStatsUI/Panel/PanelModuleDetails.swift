@@ -738,6 +738,8 @@ extension PanelModuleView {
             if !power.isPluggedIn, let toEmpty = power.timeToEmpty { return String(localized: "\(formatter.duration(toEmpty)) left") }
             return state
         }()
+        let trailing = PanelBatteryOutlook.trailing(outlook: outlook, state: state,
+                                                    power: power, formatter: formatter)
         return VStack(alignment: .leading, spacing: Design.Space.xs) {
             HStack(alignment: .firstTextBaseline, spacing: Design.Space.s) {
                 Text(outlook)
@@ -745,9 +747,9 @@ extension PanelModuleView {
                     .foregroundStyle(Design.Palette.primaryText)
                     .lineLimit(1)
                 Spacer(minLength: Design.Space.s)
-                if outlook != state {
-                    Text(state)
-                        .font(Design.Text.caption)
+                if let trailing {
+                    Text(trailing)
+                        .font(Design.Text.caption.monospacedDigit())
                         .foregroundStyle(Design.Palette.secondaryText)
                         .lineLimit(1)
                 }
@@ -1030,6 +1032,19 @@ enum PanelHotCore {
         guard cpu.total.busy <= 0.5, let peak = cpu.perCore.map(\.busy).max(),
               peak >= 0.9, peak - cpu.total.busy >= 0.5 else { return nil }
         return peak
+    }
+}
+
+enum PanelBatteryOutlook {
+    /// The caption opposite the battery outlook headline: the charge state when it
+    /// differs from the headline, with live adapter input watts beside it on AC.
+    static func trailing(outlook: String, state: String,
+                         power: PowerSnapshot, formatter: MetricFormatter) -> String? {
+        let inputText: String? = power.isPluggedIn
+            ? power.inputWatts.map { String(localized: "\(formatter.watts($0)) in") }
+            : nil
+        let parts = [outlook != state ? state : nil, inputText].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 }
 

@@ -446,6 +446,8 @@ public struct PowerSnapshot: Sendable, Equatable {
     public var isLowPowerMode: Bool
     public var adapterWatts: Int?
     public var adapterName: String?
+    /// Real-time external power arriving from the adapter, in watts.
+    public var inputWatts: Double?
     /// Total system power draw where the platform exposes it.
     public var systemWatts: Double?
     /// On AC, short of full, and not charging: macOS is holding the charge, for
@@ -466,7 +468,8 @@ public struct PowerSnapshot: Sendable, Equatable {
                 batteryWatts: Double? = nil, designCapacitymAh: Int? = nil,
                 maxCapacitymAh: Int? = nil, currentCapacitymAh: Int? = nil,
                 isLowPowerMode: Bool = false, adapterWatts: Int? = nil, adapterName: String? = nil,
-                systemWatts: Double? = nil, isOptimizedChargingPaused: Bool = false) {
+                inputWatts: Double? = nil, systemWatts: Double? = nil,
+                isOptimizedChargingPaused: Bool = false) {
         self.hasBattery = hasBattery
         self.percentage = percentage
         self.isCharging = isCharging
@@ -487,6 +490,7 @@ public struct PowerSnapshot: Sendable, Equatable {
         self.isLowPowerMode = isLowPowerMode
         self.adapterWatts = adapterWatts
         self.adapterName = adapterName
+        self.inputWatts = inputWatts
         self.systemWatts = systemWatts
         self.isOptimizedChargingPaused = isOptimizedChargingPaused
     }

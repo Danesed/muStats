@@ -458,17 +458,12 @@ extension PanelSummary {
             guard let power = engine.power.value else { return warmup(for: engine.power) }
             guard power.hasBattery, let percentage = power.percentage else {
                 return PanelSummary(value: power.isPluggedIn ? "AC" : MetricFormatter.unavailable,
+                                    caption: Self.batteryCaption(for: power, formatter: formatter),
                                     icon: "powerplug",
                                     emphasis: .state)
             }
-            // The caption is the pack's instantaneous power: on battery it is the
-            // system draw, on AC it is the charge rate — which also carries the
-            // "is it charging" answer the old "charging" caption held, in a number.
-            // Held, the pack moves no current and "0.0 W" would read as a fault.
-            let caption = power.isOptimizedChargingPaused
-                ? "on hold" : power.batteryWatts.map { formatter.watts(abs($0)) }
             return PanelSummary(value: formatter.percentValue(percentage),
-                                caption: caption,
+                                caption: Self.batteryCaption(for: power, formatter: formatter),
                                 icon: power.isCharging || power.isPluggedIn ? "powerplug" : nil)
         case .thermal:
             guard let thermal = engine.thermal.value else { return warmup(for: engine.thermal) }
@@ -498,6 +493,19 @@ extension PanelSummary {
             guard let system = engine.system.value else { return warmup(for: engine.system) }
             return PanelSummary(value: formatter.uptime(system.uptime), caption: String(localized: "uptime"))
         }
+    }
+
+    /// The Battery row's caption: system consumption ("14.9 W out") rather than net
+    /// battery flow, so the row always says what the Mac is drawing while the
+    /// charging state inside the detail carries the live adapter input ("62.8 W in").
+    static func batteryCaption(for power: PowerSnapshot, formatter: MetricFormatter) -> String? {
+        if let draw = power.systemWatts {
+            return String(localized: "\(formatter.watts(draw)) out")
+        }
+        if power.isOptimizedChargingPaused {
+            return String(localized: "on hold")
+        }
+        return power.batteryWatts.map { formatter.watts(abs($0)) }
     }
 
     /// "1.0/13 GB": both figures in the total's unit.

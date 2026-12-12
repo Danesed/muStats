@@ -91,6 +91,8 @@ public enum SnapshotFixtures {
         power.isFullyCharged = true
         power.amperage = 0
         power.batteryWatts = 0
+        power.inputWatts = 12.4
+        power.systemWatts = 12.4
         power.timeToEmpty = nil
         power.adapterWatts = 96
         power.adapterName = "96W USB-C Power Adapter"
@@ -271,7 +273,8 @@ public enum SnapshotFixtures {
             isLowPowerMode: false,
             adapterWatts: charging ? 96 : nil,
             adapterName: charging ? "96W USB-C Power Adapter" : nil,
-            systemWatts: nil,
+            inputWatts: charging ? 36.2 : nil,
+            systemWatts: charging ? 12.8 : 11.7,
             isOptimizedChargingPaused: false
         )
         power.accessories = [

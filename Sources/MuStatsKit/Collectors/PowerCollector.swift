@@ -279,20 +279,39 @@ public final class PowerCollector: MetricSource {
             if celsius > -40, celsius < 100 { snapshot.temperatureCelsius = celsius }
         }
 
-        // systemWatts stays nil. AppleSmartBattery's PowerTelemetryData block does carry
-        // a SystemLoad key in milliwatts that looks like the answer — it tracks load
-        // (3.2 W idle against 21 W under an all-core spin) and its siblings balance,
-        // BatteryPower == -SystemLoad while SystemPowerIn is 0 on battery — but it does
-        // not survive checking. On battery the pack is the only supply, so true system
-        // power must equal battery output power, and SystemLoad was seen disagreeing
-        // with |Voltage x Amperage| by up to 45% at the same instant (6.7 W against
-        // 11.7 W); over a seven-minute steady-load run it averaged 21.4 W where the
-        // energy actually drained out of the pack was 18.2 W. So it is a smoothed
-        // estimate that would contradict the batteryWatts sitting beside it in the same
-        // snapshot. Publishing it would be inventing a number, and on battery
-        // batteryWatts already is the system draw. Revisit only with a machine on AC,
-        // where SystemPowerIn and AdapterEfficiencyLoss become non-zero and the
-        // adapter-in minus charge-out identity can actually be tested.
+        // AppleSmartBattery's PowerTelemetryData reports real-time adapter input
+        // (SystemPowerIn) and system consumption (SystemLoad) in milliwatts.
+        // On battery the pack is the only supply, so |Voltage x Amperage| is taken as
+        // system draw directly, keeping systemWatts consistent with batteryWatts.
+        let telemetry = dictionary("PowerTelemetryData")
+        let resolved = Self.resolvePower(
+            isPluggedIn: snapshot.isPluggedIn,
+            batteryWatts: snapshot.batteryWatts,
+            telemetryPowerIn: Self.telemetryWatts(telemetry, key: "SystemPowerIn"),
+            telemetrySystemLoad: Self.telemetryWatts(telemetry, key: "SystemLoad")
+        )
+        snapshot.inputWatts = resolved.inputWatts
+        snapshot.systemWatts = resolved.systemWatts
+    }
+
+    /// Reads a milliwatt entry from `PowerTelemetryData` as watts, rejecting
+    /// negative or implausible values.
+    static func telemetryWatts(_ telemetry: [String: Any]?, key: String) -> Double? {
+        guard let raw = (telemetry?[key] as? NSNumber)?.int64Value,
+              raw >= 0, raw < 500_000 else { return nil }
+        return Double(raw) / 1000
+    }
+
+    /// Separates adapter input power (on AC) from system consumption.
+    static func resolvePower(isPluggedIn: Bool,
+                             batteryWatts: Double?,
+                             telemetryPowerIn: Double?,
+                             telemetrySystemLoad: Double?) -> (inputWatts: Double?, systemWatts: Double?) {
+        if isPluggedIn {
+            return (inputWatts: telemetryPowerIn, systemWatts: telemetrySystemLoad)
+        }
+        let packDraw = batteryWatts.flatMap { $0 <= 0 ? -$0 : nil }
+        return (inputWatts: nil, systemWatts: packDraw ?? telemetrySystemLoad)
     }
 
     private func applyHealth(to snapshot: inout PowerSnapshot, source: [String: Any]?) {

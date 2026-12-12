@@ -241,6 +241,7 @@ public enum MetricProbe {
             "electrical   \(s.voltage.map { String(format: "%.2f V", $0) } ?? "—")  \(s.amperage.map { String(format: "%.0f mA", $0) } ?? "—")  \(fmt.watts(s.batteryWatts))",
             "temperature  \(fmt.temperature(s.temperatureCelsius, decimals: 1))",
             "adapter      \(s.adapterName ?? "—") \(s.adapterWatts.map { "\($0)W" } ?? "")",
+            "input power  \(fmt.watts(s.inputWatts))",
             "system power \(fmt.watts(s.systemWatts))",
             "low power    \(s.isLowPowerMode)   optimized-hold=\(s.isOptimizedChargingPaused)",
         ]

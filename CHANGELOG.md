@@ -4,6 +4,14 @@ Each release has up to three groups: New, Improved and Fixed. `Scripts/appcast.p
 this file, so the update window and this page always say the same thing. Keep the
 headings exactly as they are below.
 
+## 0.2.7
+
+### Improved
+
+- Battery shows system power consumption (`X W out`) in the panel row instead of the
+  net battery balance, and live adapter input (`X W in`) beside the charging state when
+  plugged in.
+
 ## 0.2.6
 
 ### New
