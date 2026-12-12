@@ -16,6 +16,9 @@ headings exactly as they are below.
 
 - Panel module rows keep a fixed width for captions and for Network upload/download
   rates so numbers no longer shift horizontally as live readings change.
+- Expanded module headers, side-by-side CPU core clusters and two-tile detail grids
+  align flush with the panel's right edge, and four-column Disk tile labels no longer
+  truncate.
 
 ## 0.2.6
 

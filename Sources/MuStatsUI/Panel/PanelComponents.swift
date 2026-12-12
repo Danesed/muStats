@@ -21,6 +21,9 @@ struct PanelCoreRow: View {
     /// Room held for the strip, the widest cluster's, so the value after a shorter
     /// cluster still lines up with the one after the longer.
     var stripWidth: CGFloat?
+    /// Whether to trail with a flexible spacer. Disabled on the right-hand cluster of
+    /// a side-by-side pair so its percentage sits flush with the panel's right edge.
+    var trailingSpacer: Bool = true
 
     @Environment(\.metricFormatter) private var formatter
 
@@ -103,7 +106,7 @@ struct PanelCoreRow: View {
                 .font(Design.Text.value)
                 .foregroundStyle(Design.Palette.primaryText)
                 .fixedSize()
-            Spacer(minLength: 0)
+            if trailingSpacer { Spacer(minLength: 0) }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(loads.count) \(label)")
@@ -221,9 +224,16 @@ struct PanelDetailEntry: Identifiable, Equatable {
 struct PanelDetailGrid: View {
     let entries: [PanelDetailEntry]
 
-    /// Three to a row, or four when there are exactly four: three and one left a
-    /// lone tile under a full row.
-    private var columns: Int { entries.count == 4 ? 4 : 3 }
+    /// Three to a row, matching the count for 1, 2 or 4 entries so tiles fill the
+    /// full card width instead of leaving an empty slot on the right.
+    private var columns: Int {
+        switch entries.count {
+        case 1: return 1
+        case 2: return 2
+        case 4: return 4
+        default: return 3
+        }
+    }
 
     var body: some View {
         Grid(alignment: .leading,
@@ -250,6 +260,7 @@ struct PanelDetailGrid: View {
                 .foregroundStyle(Design.Palette.tertiaryText)
                 .textCase(.uppercase)
                 .lineLimit(1)
+                .minimumScaleFactor(0.7)
             UnitText.text(entry.value, size: 13, weight: .semibold)
                 .foregroundStyle(Design.Palette.primaryText)
                 .lineLimit(1)
@@ -257,7 +268,7 @@ struct PanelDetailGrid: View {
                 .contentTransition(.numericText())
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, Design.Space.m)
+        .padding(.horizontal, columns == 4 ? Design.Space.s : Design.Space.m)
         .padding(.vertical, Design.Space.xs)
         .background(RoundedRectangle(cornerRadius: Design.Radius.control + 1, style: .continuous)
             .fill(Design.Palette.cardFill))

@@ -125,13 +125,16 @@ extension PanelModuleView {
         } else if PanelCoreRow.fitsSideBySide(widestCluster: max(efficiency.count, performance.count)) {
             // One line for both clusters while they fit: the strip is the shape of
             // the machine, and a second row added height without adding a reading.
-            HStack(spacing: Design.Space.xl) {
+            HStack(spacing: Design.Space.m) {
                 PanelCoreRow(label: "\(efficiency.count) E-cores", loads: efficiency,
                              busy: cpu.efficiencyBusy, tint: tint,
-                             labelWidth: PanelCoreRow.compactLabelWidth)
+                             labelWidth: PanelCoreRow.compactLabelWidth,
+                             trailingSpacer: false)
+                Spacer(minLength: Design.Space.m)
                 PanelCoreRow(label: "\(performance.count) P-cores", loads: performance,
                              busy: cpu.performanceBusy, tint: tint,
-                             labelWidth: PanelCoreRow.compactLabelWidth)
+                             labelWidth: PanelCoreRow.compactLabelWidth,
+                             trailingSpacer: false)
             }
         } else {
             let widest = max(efficiency.count, performance.count)

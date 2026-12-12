@@ -309,7 +309,7 @@ struct PanelModuleView: View {
     @ViewBuilder
     private var headlineValue: some View {
         if let value = summary.value {
-            HStack(alignment: .firstTextBaseline, spacing: Design.Space.xs) {
+            HStack(alignment: .firstTextBaseline, spacing: isExpanded ? Design.Space.s : Design.Space.xs) {
                 ZStack(alignment: .trailing) {
                     // Hidden sizers claim the exact slot the readings will occupy —
                     // same `Text`, same fonts, so the reservation cannot drift from
@@ -332,22 +332,18 @@ struct PanelModuleView: View {
                     // since it has no minimum width, and the reading stays whole.
                     .fixedSize(horizontal: true, vertical: false)
                 }
-                // The qualifier sits in a shared column so it cannot push the number.
-                //
-                // Inline, a caption shifted its value left by its own width, so across the
-                // collapsed list the numbers ended at x = 254, 282, 285, 300, 323, 324 —
-                // a 70pt ragged spread that made the column impossible to scan even though
-                // the right edge looked tidy. Every row takes the slot whether or not it
-                // has a caption, which puts every number's right edge on the same line.
-                // When no row has one there is no column at all.
+                // Collapsed rows share a fixed qualifier column so every row's primary
+                // number keeps one vertical right edge. Once a module is expanded its
+                // 20pt hero reading stands above its own detail, so dropping the column
+                // width aligns its caption flush with the detail rows underneath.
                 if captionColumnWidth > 0 {
                     if let caption = summary.caption, !caption.isEmpty {
                         Text(caption)
                             .font(Design.Text.caption.monospacedDigit())
                             .foregroundStyle(Design.Palette.secondaryText)
                             .lineLimit(1)
-                            .frame(width: captionColumnWidth, alignment: .leading)
-                    } else if summary.leadValue == nil {
+                            .frame(width: isExpanded ? nil : captionColumnWidth, alignment: .leading)
+                    } else if !isExpanded, summary.leadValue == nil {
                         Color.clear
                             .frame(width: captionColumnWidth, height: 1)
                             .accessibilityHidden(true)
