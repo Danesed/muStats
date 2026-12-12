@@ -89,4 +89,35 @@ struct PanelDisplayTests {
         #expect(store.settings.panel.hiddenElements.isEmpty)
         #expect(store.settings.panel.statusLine == .always)
     }
+
+    @Test("network summary reserves the widest rate per direction so numbers stay put")
+    func networkSummaryReservesFixedWidth() {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("PanelDisplayTests-Net-\(UUID().uuidString)")
+        let engine = MetricsEngine(settingsStore: SettingsStore(directory: dir))
+        engine.ingest(SnapshotFixtures.nominal)
+
+        for unit in NetworkRateUnit.allCases {
+            let formatter = MetricFormatter(networkUnit: unit)
+            let summary = PanelSummary.make(for: .network, engine: engine, formatter: formatter)
+            #expect(summary.reservedReadingText == formatter.widestSample(for: .networkThroughput))
+        }
+    }
+
+    @Test("panel caption column stays fixed across changing live readings")
+    func captionColumnWidthIsStable() {
+        let formatter = MetricFormatter()
+        let modules = PanelModule.allCases
+        let widths = [SnapshotFixtures.nominal, SnapshotFixtures.underLoad,
+                      SnapshotFixtures.charging, SnapshotFixtures.charged].map { snapshot -> CGFloat in
+            let dir = FileManager.default.temporaryDirectory
+                .appendingPathComponent("PanelDisplayTests-Caption-\(UUID().uuidString)")
+            let engine = MetricsEngine(settingsStore: SettingsStore(directory: dir))
+            engine.ingest(snapshot)
+            let summaries = modules.map { PanelSummary.make(for: $0, engine: engine, formatter: formatter) }
+            return PanelSummary.captionColumnWidth(for: modules, summaries: summaries, formatter: formatter)
+        }
+        #expect(Set(widths).count == 1)
+        #expect((widths.first ?? 0) > 0)
+    }
 }

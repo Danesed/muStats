@@ -30,6 +30,10 @@ struct PanelSummary {
     /// drift a point or two from what the layout actually grants a `Text`.
     var reservedHeadlineText: String?
     var reservedValueText: String?
+    /// Widest reading reserved for each `headlineReading` slot (used by paired
+    /// rates like Network so upload and download never shift horizontally as their
+    /// digits or units change).
+    var reservedReadingText: String?
 }
 
 /// How a row stands against the others.
@@ -318,9 +322,11 @@ struct PanelModuleView: View {
                     }
                     HStack(alignment: .firstTextBaseline, spacing: Design.Space.s) {
                         if let lead = summary.leadValue {
-                            headlineReading(symbol: summary.leadSymbol, value: lead)
+                            headlineReading(symbol: summary.leadSymbol, value: lead,
+                                            reserved: summary.reservedReadingText)
                         }
-                        headlineReading(symbol: summary.symbol, value: value)
+                        headlineReading(symbol: summary.symbol, value: value,
+                                        reserved: summary.reservedReadingText)
                     }
                     // Never cut. When the row is short of room the sparkline gives way,
                     // since it has no minimum width, and the reading stays whole.
@@ -337,7 +343,7 @@ struct PanelModuleView: View {
                 if captionColumnWidth > 0 {
                     if let caption = summary.caption, !caption.isEmpty {
                         Text(caption)
-                            .font(Design.Text.caption)
+                            .font(Design.Text.caption.monospacedDigit())
                             .foregroundStyle(Design.Palette.secondaryText)
                             .lineLimit(1)
                             .frame(width: captionColumnWidth, alignment: .leading)
@@ -354,23 +360,31 @@ struct PanelModuleView: View {
     /// One glyph-and-number unit of the headline. Tight internally so the wider
     /// gap falls between two units, where a second reading needs to separate.
     @ViewBuilder
-    private func headlineReading(symbol: String?, value: String) -> some View {
+    private func headlineReading(symbol: String?, value: String, reserved: String? = nil) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: Design.Space.xxs) {
             if let symbol {
                 Image(systemName: symbol)
                     .font(Design.Text.caption.weight(.semibold))
                     .foregroundStyle(Design.Palette.secondaryText)
             }
-            Group {
-                if summary.emphasis == .state {
-                    Text(value).font(Design.Text.value)
-                } else {
-                    UnitText.text(value, size: isExpanded ? 20 : 13, weight: .semibold)
+            ZStack(alignment: .trailing) {
+                if let reserved {
+                    UnitText.text(reserved, size: isExpanded ? 20 : 13, weight: .semibold)
+                        .lineLimit(1)
+                        .hidden()
+                        .accessibilityHidden(true)
                 }
-            }
+                Group {
+                    if summary.emphasis == .state {
+                        Text(value).font(Design.Text.value)
+                    } else {
+                        UnitText.text(value, size: isExpanded ? 20 : 13, weight: .semibold)
+                    }
+                }
                 .foregroundStyle(headlineColor)
                 .lineLimit(1)
                 .contentTransition(.numericText())
+            }
         }
     }
 
@@ -444,7 +458,8 @@ extension PanelSummary {
                                 caption: nil,
                                 symbol: "arrow.down.left",
                                 leadValue: formatter.networkRate(network.uploadBytesPerSecond),
-                                leadSymbol: "arrow.up.right")
+                                leadSymbol: "arrow.up.right",
+                                reservedReadingText: formatter.widestSample(for: .networkThroughput))
         case .disk:
             guard let disk = engine.disk.value else { return warmup(for: engine.disk) }
             guard let root = disk.rootVolume else { return PanelSummary() }
@@ -533,16 +548,46 @@ extension PanelSummary {
             : PanelSummary()
     }
 
-    /// The width the qualifier column needs to hold the widest caption in `summaries`.
+    /// Widest caption `module` produces under normal readings, so the qualifier
+    /// column holds a fixed width instead of shifting every row's number left and
+    /// right whenever a live caption gains or drops a digit.
+    static func widestCaption(for module: PanelModule, formatter: MetricFormatter) -> String? {
+        switch module {
+        case .cpu:
+            return String(localized: "load \(formatter.fixed(99.9, decimals: 1))")
+        case .memory:
+            return String(localized: "pressure \(formatter.percent(1.0))")
+        case .gpu:
+            return String(localized: "util \(formatter.percent(1.0))")
+        case .network:
+            return nil
+        case .disk:
+            return String(localized: "\(formatter.percent(1.0)) free")
+        case .battery:
+            return String(localized: "\(formatter.watts(99.9)) out")
+        case .thermal:
+            let share = "100%"
+            return String(localized: "fan \(share)")
+        case .processes:
+            return String(localized: "running")
+        case .system:
+            return String(localized: "uptime")
+        }
+    }
+
+    /// Fixed width for the qualifier column across `modules`.
     ///
-    /// Measured from what is on screen rather than reserved for the longest caption the
-    /// panel can ever show: sized for a state that is not always present, the column
-    /// stood mostly empty and the whole right edge read as a gap. Every row still
-    /// takes the same width, so the numbers keep their shared right edge; that edge
-    /// just sits where the captions actually end.
-    static func captionColumnWidth(for summaries: [PanelSummary]) -> CGFloat {
-        let font = NSFont.systemFont(ofSize: Design.Text.captionSize)
-        let widest = summaries.compactMap(\.caption).map {
+    /// Sized from the widest normal caption of the visible modules (using monospaced
+    /// digits) rather than from the live numbers alone, so every row's primary figure
+    /// stays anchored as readings fluctuate while still expanding if an extraordinary
+    /// live caption exceeds the template.
+    static func captionColumnWidth(for modules: [PanelModule],
+                                   summaries: [PanelSummary] = [],
+                                   formatter: MetricFormatter) -> CGFloat {
+        let font = NSFont.monospacedDigitSystemFont(ofSize: Design.Text.captionSize, weight: .regular)
+        let templates = modules.compactMap { widestCaption(for: $0, formatter: formatter) }
+        let live = summaries.compactMap(\.caption)
+        let widest = (templates + live).map {
             ($0 as NSString).size(withAttributes: [.font: font]).width
         }.max() ?? 0
         return ceil(widest)

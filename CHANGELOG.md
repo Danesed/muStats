@@ -12,6 +12,11 @@ headings exactly as they are below.
   net battery balance, and live adapter input (`X W in`) beside the charging state when
   plugged in.
 
+### Fixed
+
+- Panel module rows keep a fixed width for captions and for Network upload/download
+  rates so numbers no longer shift horizontally as live readings change.
+
 ## 0.2.6
 
 ### New

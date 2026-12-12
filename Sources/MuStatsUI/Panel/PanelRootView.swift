@@ -316,14 +316,15 @@ public struct PanelRootView: View {
         return ceil(widest)
     }
 
-    /// One width for every row's qualifier column, from the captions on screen now.
+    /// One fixed width for every row's qualifier column across the visible modules.
     private var captionColumnWidth: CGFloat {
         // Zero is what the rows read as "no caption column".
         guard settings.settings.panel.shows(.moduleCaptions) else { return 0 }
         let formatter = MetricFormatter(settings: settings.settings.general)
-        return PanelSummary.captionColumnWidth(for: modules.map {
+        let summaries = modules.map {
             PanelSummary.make(for: $0, engine: engine, formatter: formatter)
-        })
+        }
+        return PanelSummary.captionColumnWidth(for: modules, summaries: summaries, formatter: formatter)
     }
 
 }
