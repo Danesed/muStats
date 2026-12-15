@@ -6,6 +6,26 @@
         <description>μStats releases.</description>
         <language>en</language>
         <item>
+            <title>0.2.7</title>
+            <sparkle:version>11</sparkle:version>
+            <sparkle:shortVersionString>0.2.7</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <pubDate>Tue, 15 Dec 2026 11:16:47 +0000</pubDate>
+            <sparkle:fullReleaseNotesLink>https://github.com/Danesed/muStats/blob/main/CHANGELOG.md</sparkle:fullReleaseNotesLink>
+            <description sparkle:format="markdown">### Improved
+
+- Battery shows system power consumption (`X W out`) in the panel row instead of the net battery balance, and live adapter input (`X W in`) beside the charging state when plugged in.
+
+### Fixed
+
+- Panel module rows keep a fixed width for captions and for Network upload/download rates so numbers no longer shift horizontally as live readings change.
+- Expanded module headers, side-by-side CPU core clusters and two-tile detail grids align flush with the panel's right edge, and four-column Disk tile labels no longer truncate.
+- The panel opens at the height of its content on macOS 15 too. It could open at the height it had before, with the list scrolling inside it, and its growth to fit no longer climbs a point at a time.
+- A copy of μStats run from a build folder no longer adds itself to the login items, where macOS opened it in Terminal at every login.
+</description>
+            <enclosure url="https://github.com/Danesed/muStats/releases/download/v0.2.7/muStats.dmg" sparkle:edSignature="FP35MfCbsj1Wr8+W8W2sO9jG7YACtDjpu92qxmdlV437QnHw8fa1iR3aOeGQoUaR8k4sr34HW9viHoSBfDP+BA==" length="10240766" type="application/octet-stream" />
+        </item>
+        <item>
             <title>0.2.6</title>
             <sparkle:version>10</sparkle:version>
             <sparkle:shortVersionString>0.2.6</sparkle:shortVersionString>
