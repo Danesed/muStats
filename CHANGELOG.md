@@ -19,6 +19,11 @@ headings exactly as they are below.
 - Expanded module headers, side-by-side CPU core clusters and two-tile detail grids
   align flush with the panel's right edge, and four-column Disk tile labels no longer
   truncate.
+- The panel opens at the height of its content on macOS 15 too. It could open at the
+  height it had before, with the list scrolling inside it, and its growth to fit no
+  longer climbs a point at a time.
+- A copy of μStats run from a build folder no longer adds itself to the login items,
+  where macOS opened it in Terminal at every login.
 
 ## 0.2.6
 
