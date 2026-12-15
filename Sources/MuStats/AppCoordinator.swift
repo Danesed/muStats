@@ -135,7 +135,8 @@ final class AppCoordinator {
         // item here; a registration macOS refuses would otherwise leave the toggle
         // showing on for a login item that does not exist.
         LoginItem.synchronize(enabled: settingsStore.settings.general.launchAtLogin)
-        if LoginItem.isEnabled != settingsStore.settings.general.launchAtLogin {
+        // A bare executable registers nothing, so it must not turn the setting off either.
+        if LoginItem.isBundle, LoginItem.isEnabled != settingsStore.settings.general.launchAtLogin {
             settingsStore.update { $0.general.launchAtLogin = LoginItem.isEnabled }
         }
     }
