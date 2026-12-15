@@ -144,6 +144,7 @@ public final class PanelController: NSObject, NSWindowDelegate {
         installDismissMonitors()
         isVisible = true
         layout?.isPanelVisible = true
+        remeasureAfterPresent()
         WindowLog.log("panel shown frame=\(window.frame) key=\(window.isKeyWindow) appActive=\(NSApp.isActive) monitors=\(activeEventMonitorCount)")
     }
 
@@ -602,6 +603,10 @@ public final class PanelController: NSObject, NSWindowDelegate {
 
         let frame = targetFrame(for: fitting, anchoredTo: anchor, on: screen)
         guard frame != window.frame else { return }
+        // Already on its way there. Each animated frame posts a resize that comes back
+        // here, and starting the animation over from every one of them walked the
+        // window up a point at a time, over twenty steps, instead of one move.
+        guard frame != animatingTo else { return }
         WindowLog.log("position \(window.frame) -> \(frame) fitting=\(fitting)")
         // On screen, a change of height is animated, the way a disclosure is. Set in
         // one step, the window grew but SwiftUI kept laying its content out at the
@@ -612,16 +617,30 @@ public final class PanelController: NSObject, NSWindowDelegate {
         // window not yet shown, is still set at once.
         let grows = abs(frame.height - window.frame.height) > 2
         guard window.isVisible, grows, motionDuration > 0 else {
+            animatingTo = nil
             window.setFrame(frame, display: true)
             return
         }
+        animatingTo = frame
         NSAnimationContext.runAnimationGroup { context in
             context.duration = 0.2
             context.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0, 0, 1)
             context.allowsImplicitAnimation = true
             window.animator().setFrame(frame, display: true)
+        } completionHandler: { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.animatingTo == frame else { return }
+                self.animatingTo = nil
+                // The content may have moved again during the move.
+                if let window = self.window, self.isVisible, !self.isDisclosureTransitionActive {
+                    self.position(window, anchoredTo: self.lastAnchor, on: self.lastScreen)
+                }
+            }
         }
     }
+
+    /// The frame an animated resize from `position` is heading to, while it runs.
+    private var animatingTo: NSRect?
 
     private func targetFrame(for fitting: NSSize, anchoredTo anchor: NSRect?,
                              on screen: NSScreen?) -> NSRect {
@@ -714,6 +733,26 @@ public final class PanelController: NSObject, NSWindowDelegate {
     }
 
     private var hasPendingResize = false
+
+    /// The height measured as the panel opens can be the one from before: on macOS 15
+    /// `fittingSize` answers from SwiftUI's last committed layout, and a panel that
+    /// changed while hidden (a new window, a module opened on alert, other rows) has
+    /// not been committed yet. The window then opens short and the list scrolls inside
+    /// it, and the resize that would correct it can be lost while the window was
+    /// hidden. So the panel is measured again once SwiftUI has rendered, twice: on the
+    /// next frame and a little later, for content that fills in a beat after. Each
+    /// pass is a no-op when the frame is already right.
+    private func remeasureAfterPresent() {
+        let shown = presentation
+        Task { @MainActor [weak self] in
+            for delay in [16, 150] {
+                try? await Task.sleep(for: .milliseconds(delay))
+                guard let self, self.presentation == shown, self.isVisible,
+                      !self.isDisclosureTransitionActive, let window = self.window else { return }
+                self.position(window, anchoredTo: self.lastAnchor, on: self.lastScreen)
+            }
+        }
+    }
 
     /// SwiftUI grows the window downwards from its bottom-left corner; re-running the
     /// placement re-pins it under the status item and re-applies the height cap.
