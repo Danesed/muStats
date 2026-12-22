@@ -54,6 +54,25 @@ public enum Usual {
                           high: quantile(values, 0.75), days: values.count)
     }
 
+    /// Which day of the first week the month tier is in, or nil once a usual range can
+    /// exist, and before the first reading.
+    ///
+    /// Counted in days that hold a reading, as `range` counts them, so a week away
+    /// from the Mac does not pass for a week of learning. The day in progress is one
+    /// of them: the range needs `daysMinimum` earlier ones.
+    public static func learningDay(month: MinuteHistory, at date: Date) -> Int? {
+        var days = 0
+        for day in 0..<30 {
+            let hasReading = (0..<24).contains { hour in
+                month.average(.cpuTotal, at: date.addingTimeInterval(-3_600 * Double(day * 24 + hour))) != nil
+            }
+            guard hasReading else { continue }
+            days += 1
+            if days > daysMinimum { return nil }
+        }
+        return days > 0 ? days : nil
+    }
+
     /// Linear interpolation between the two nearest ranks of a sorted list.
     static func quantile(_ sorted: [Double], _ q: Double) -> Double {
         guard let first = sorted.first else { return 0 }

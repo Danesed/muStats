@@ -119,6 +119,7 @@ struct PanelInsight: Equatable {
                 return unusual(modules: modules, engine: engine, formatter: formatter)
                     ?? recap.flatMap { missed($0, modules: modules, formatter: formatter) }
                     ?? filling(modules: modules, engine: engine, formatter: formatter)
+                    ?? learning(engine: engine)
                     ?? quiet
             }
             return readable == 0 && reporting.allSatisfy { pending($0, engine: engine) } ? collecting : partial
@@ -229,6 +230,18 @@ struct PanelInsight: Equatable {
                             headline: PanelForecast.headline(forecast),
                             detail: PanelForecast.rate(forecast, disk: engine.disk.value, formatter: formatter),
                             isNotice: true)
+    }
+
+    /// A calm Mac in its first week. The usual ranges and the "unusual" notices need
+    /// seven days before they say anything, and until then nothing on screen told the
+    /// reader they were coming.
+    @MainActor
+    private static func learning(engine: MetricsEngine) -> PanelInsight? {
+        guard let day = Usual.learningDay(month: engine.monthHistory,
+                                          at: engine.history.lastSampleDate ?? Date()) else { return nil }
+        var insight = quiet
+        insight.detail = String(localized: "Learning your habits: day \(day) of \(Usual.daysMinimum)")
+        return insight
     }
 
     /// A disk that lasts longer than this is not news for the top of the panel.

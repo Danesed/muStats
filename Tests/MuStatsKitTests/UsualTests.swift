@@ -55,6 +55,43 @@ struct UsualTests {
         #expect(!Usual.isDrawn(for: .networkDownload) && !Usual.isDrawn(for: .batteryPercent))
     }
 
+    // MARK: The first week
+
+    @Test("the first week counts its days, and ends when a range can exist")
+    func learningDays() {
+        func days(_ ago: ClosedRange<Int>) -> MinuteHistory {
+            month(.cpuTotal, daysAgo: Dictionary(uniqueKeysWithValues: ago.map { ($0, 0.2) }))
+        }
+        #expect(Usual.learningDay(month: days(0...0), at: Self.now) == 1)
+        #expect(Usual.learningDay(month: days(0...2), at: Self.now) == 3)
+        #expect(Usual.learningDay(month: days(0...6), at: Self.now) == 7)
+        #expect(Usual.range(.cpuTotal, month: days(0...6), at: Self.now) == nil)
+        #expect(Usual.learningDay(month: days(0...7), at: Self.now) == nil)
+        #expect(Usual.range(.cpuTotal, month: days(0...7), at: Self.now) != nil)
+        // Nothing recorded yet is not a first day.
+        #expect(Usual.learningDay(month: MinuteHistory(capacity: MinuteHistory.monthCapacity,
+                                                       bucketDuration: MinuteHistory.monthBucketDuration),
+                                  at: Self.now) == nil)
+    }
+
+    @Test("a calm Mac in its first week says which day it is on, and an alert does not")
+    func learningLine() {
+        func insight(_ snapshot: SystemSnapshot, hours: Int?) -> PanelInsight {
+            let dir = FileManager.default.temporaryDirectory
+                .appendingPathComponent("UsualTests-\(UUID().uuidString)")
+            let engine = MetricsEngine(settingsStore: SettingsStore(directory: dir))
+            engine.loadFixture(snapshot: snapshot, history: SnapshotFixtures.history(),
+                               monthHistory: SnapshotFixtures.monthHistory(collectedHours: hours))
+            return PanelInsight.make(modules: PanelModule.allCases, engine: engine, formatter: MetricFormatter())
+        }
+        let third = insight(SnapshotFixtures.nominal, hours: 60)
+        #expect(third.headline == PanelInsight.quiet.headline)
+        #expect(third.detail == "Learning your habits: day 3 of 7")
+        #expect(!third.isNotable)
+        #expect(insight(SnapshotFixtures.nominal, hours: nil).detail == nil)
+        #expect(insight(SnapshotFixtures.underLoad, hours: 60).level == .critical)
+    }
+
     // MARK: Disk forecast
 
     /// Hourly "disk used" readings over `days`, on a straight line.

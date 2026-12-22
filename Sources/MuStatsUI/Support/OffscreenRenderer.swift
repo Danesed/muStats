@@ -406,7 +406,8 @@ enum PreviewEngine {
                            monthHistory: request.withoutHistory
                                ? MinuteHistory(capacity: MinuteHistory.monthCapacity,
                                                bucketDuration: MinuteHistory.monthBucketDuration)
-                               : SnapshotFixtures.monthHistory())
+                               : SnapshotFixtures.monthHistory(
+                                   collectedHours: request.collectedMinutes.map { max(1, $0 / 60) }))
         // `MUSTATS_RENDER_UPDATE=5` renders a Mac updated that many days ago.
         if let days = ProcessInfo.processInfo.environment["MUSTATS_RENDER_UPDATE"].flatMap(Double.init) {
             engine.systemUpdate = SystemUpdateRecord(

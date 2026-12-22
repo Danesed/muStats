@@ -440,6 +440,7 @@
 "Collecting readings" = "Raccolta delle letture in corso";
 "Some readings unavailable" = "Alcune letture non sono disponibili";
 "Everything looks normal" = "Tutto sembra normale";
+"Learning your habits: day %lld of %lld" = "Imparo le tue abitudini: giorno %1$lld di %2$lld";
 "Download" = "Download";
 "Upload" = "Upload";
 "Retest network" = "Ripeti il test della rete";
