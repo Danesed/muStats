@@ -398,7 +398,8 @@ public final class ProcessCollector: MetricSource {
     /// Adds this sample's time on each kind of core to every app's recent past.
     private func followCores() {
         if coreUses.count < appTotals.count {
-            coreUses.append(contentsOf: repeatElement((0, 0, nil), count: appTotals.count - coreUses.count))
+            let none: (performance: Double, total: Double, use: CoreUse?) = (0, 0, nil)
+            coreUses.append(contentsOf: repeatElement(none, count: appTotals.count - coreUses.count))
         }
         for index in appTotals.indices where appTotals[index].coreTime > 0 {
             let past = coreUses[index]

@@ -43,11 +43,15 @@ enum DDC {
     /// The name a monitor carries in its EDID, and whether Apple made it.
     static func identity(edid: [UInt8]) -> (name: String?, isApple: Bool)? {
         guard edid.count >= 128, Array(edid[..<8]) == [0, 255, 255, 255, 255, 255, 255, 0] else { return nil }
-        let name = [54, 72, 90, 108].first { edid[$0] == 0 && edid[$0 + 1] == 0 && edid[$0 + 3] == 0xFC }.map {
-            String(decoding: edid[($0 + 5)..<($0 + 18)].prefix { $0 != 0x0A }, as: UTF8.self)
-                .trimmingCharacters(in: .whitespacesAndNewlines.union(.controlCharacters))
+        let isApple = edid[8] == 0x06 && edid[9] == 0x10
+        // Four descriptors of 18 bytes; the one tagged 0xFC is the name.
+        for start in [54, 72, 90, 108] where edid[start] == 0 && edid[start + 1] == 0 && edid[start + 3] == 0xFC {
+            let letters: ArraySlice<UInt8> = edid[(start + 5)..<(start + 18)].prefix { $0 != 0x0A }
+            let blank = CharacterSet.whitespacesAndNewlines.union(.controlCharacters)
+            let name = String(decoding: letters, as: UTF8.self).trimmingCharacters(in: blank)
+            return (name.isEmpty ? nil : name, isApple)
         }
-        return (name.flatMap { $0.isEmpty ? nil : $0 }, edid[8] == 0x06 && edid[9] == 0x10)
+        return (nil, isApple)
     }
 }
 
