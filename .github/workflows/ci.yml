@@ -24,12 +24,16 @@ jobs:
           - name: macOS 15, Intel
             runner: macos-15-intel
             xcode: /Applications/Xcode_26.3.app
+            # A small virtual machine: the time budgets are for Apple silicon.
+            budget-scale: '4'
           - name: macOS 26
             runner: macos-26
             xcode: /Applications/Xcode.app
+            bundle: true
           - name: macOS 27
             runner: xcode-27
             xcode: /Applications/Xcode.app
+            bundle: true
     env:
       DEVELOPER_DIR: ${{ matrix.xcode }}/Contents/Developer
     steps:
@@ -42,6 +46,8 @@ jobs:
       # fans, no battery and no SMC, so those tests are skipped here and belong on real
       # hardware. Run `swift test` locally before you push.
       - name: Test
+        env:
+          MUSTATS_BUDGET_SCALE: ${{ matrix.budget-scale || '1' }}
         run: swift test --skip CollectorContract
 
       # The real panel in a real window: whether the window follows its content has
@@ -53,7 +59,10 @@ jobs:
           .build/debug/muStats --check-panel
           .build/debug/muStats --check-panel --language it
 
+      # Not on macOS 15: Xcode's own icon compiler crashes there. The app people download
+      # is put together on a newer macOS, once, for every version.
       - name: Assemble the app bundle
+        if: ${{ matrix.bundle }}
         run: Scripts/build.sh
 
       - name: Render every surface
