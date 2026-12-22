@@ -45,8 +45,8 @@ Homebrew does this for you. Updates arrive through the app and are verified with
 project's own signing key.
 
 Requires macOS 14 (Sonoma) or later. One download runs on Apple silicon and on Intel
-Macs. The Intel build has not been tested on a real Intel Mac yet: if you try it,
-please [open an issue](https://github.com/Danesed/muStats/issues) and say how it went.
+Macs. The Intel build has been tested on one Intel Mac, with macOS 15 Sequoia: if yours
+behaves differently, please [open an issue](https://github.com/Danesed/muStats/issues).
 
 ## Features
 
@@ -237,9 +237,11 @@ find it.
 
 ## Credits
 
-μStats is a fork of [AirStats](https://github.com/byrencheema/airstats) by Byren Cheema.
+Forked from [AirStats](https://github.com/byrencheema/airstats), Copyright (c) 2026 Byren
+Cheema, MIT License.
+
 Updates use [Sparkle](https://sparkle-project.org).
 
 ## License
 
-MIT. See [LICENSE](LICENSE), which keeps the original AirStats copyright.
+MIT. See [LICENSE](LICENSE).
