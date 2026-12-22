@@ -18,8 +18,9 @@ struct CostBudgetTests {
 
     private static let now = SnapshotFixtures.referenceDate
 
-    /// The median of `runs` timings of `body`, in microseconds. The median, so one
-    /// run that lost its core to something else does not decide the result.
+    /// The fastest of `runs` timings of `body`, in microseconds. On a machine that is busy
+    /// with something else even the median grows, and code that got slower is slower in
+    /// its best run too.
     private func microseconds(runs: Int = 15, _ body: () -> Void) -> Double {
         body()
         var samples: [Double] = []
@@ -28,7 +29,7 @@ struct CostBudgetTests {
             body()
             samples.append(Double(DispatchTime.now().uptimeNanoseconds - start) / 1_000)
         }
-        return samples.sorted()[runs / 2]
+        return samples.min() ?? 0
     }
 
     private func check(_ name: String, budget: Double, _ measured: Double,
