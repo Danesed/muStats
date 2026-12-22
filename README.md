@@ -81,7 +81,7 @@ A tab in the panel. Choose the tools and their order in Settings > Tools.
 | **Microphone** | Mutes every microphone, for every app. | |
 | **Keyboard Lock** | Turns the keys off so you can clean them. | |
 | **Eject Disks** | Ejects external disks and names the app that blocks one. | |
-| **USB-C Cable** | Speed and power of each connected cable. | Apple silicon |
+| **USB-C Cable** | Speed and power of each connected cable, and the speed of each device on a hub. | Apple silicon |
 
 You install the helper once, with your password, and can remove it at any time. μStats
 never records sound. A small pill in the menu bar shows that a tool is on.

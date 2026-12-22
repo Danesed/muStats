@@ -16,7 +16,9 @@ headings exactly as they are below.
   menu bar shows it, and you can give it a shortcut.
 - Keyboard Lock, in Tools: turns the keys off so you can clean them. Hold the button on
   screen to unlock. It unlocks by itself after 5 minutes.
-- USB-C Cable, in Tools: the speed and power of each connected cable. Needs Apple silicon.
+- USB-C Cable, in Tools: the speed and power of each connected cable. On a hub or a
+  monitor it lists each device with its speed, and the MAC address of a network adapter.
+  Needs Apple silicon.
 - Keep the Mac awake until an app quits or a process ends.
 - Choose and order your tools in Settings > Tools, and the panel modules in Settings >
   Panel: click to show or hide, drag to move.
@@ -42,6 +44,8 @@ headings exactly as they are below.
 - On macOS 15 the panel kept its first height, and an open module had to be scrolled. The
   window now follows its content.
 - The Chip view no longer closes μStats on a virtual Mac with an Intel processor.
+- On macOS 27.2 Network showed a false MAC address, 02:00:00:00:00:00. It now shows the
+  address of the hardware.
 
 ## 0.2.7
 
