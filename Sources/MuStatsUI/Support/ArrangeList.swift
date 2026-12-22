@@ -3,9 +3,9 @@ import MuStatsKit
 
 /// A list to put in order and to pick from: a click shows or hides a row, a drag moves it.
 ///
-/// The rows make way under the finger as it goes, with a tick for each, so where a row
-/// will land is seen and felt before it is let go. Shared by the Tools tab and Settings:
-/// one gesture to learn for everything that can be put in order.
+/// The rows make way under the finger as it goes, so where a row will land is seen and felt
+/// before it is let go. The tools and the panel's modules share it: one gesture to learn
+/// for everything that can be put in order.
 struct ArrangeList<Item: Hashable>: View {
     struct Entry {
         var title: String
@@ -86,7 +86,6 @@ struct ArrangeList<Item: Hashable>: View {
                     origin = shown.firstIndex(of: item) ?? 0
                     order = shown
                     withAnimation(Self.glide) { held = item }
-                    Haptics.tap()
                 }
                 guard held == item, var next = order, let now = next.firstIndex(of: item) else { return }
                 travel = value.translation.height
@@ -95,7 +94,7 @@ struct ArrangeList<Item: Hashable>: View {
                 next.remove(at: now)
                 next.insert(item, at: target)
                 withAnimation(Self.glide) { order = next }
-                Haptics.tick()
+                Haptics.tap()
             }
             .onEnded { _ in
                 guard held == item else { return }
@@ -104,7 +103,6 @@ struct ArrangeList<Item: Hashable>: View {
                     held = nil
                     travel = 0
                 }
-                Haptics.thud()
                 if final == items { order = nil } else { reorder(final) }
             }
     }
@@ -124,7 +122,7 @@ struct ArrangeList<Item: Hashable>: View {
         guard let index = items.firstIndex(of: item), items.indices.contains(index + step) else { return }
         var next = items
         next.swapAt(index, index + step)
-        Haptics.tick()
+        Haptics.tap()
         withAnimation(Self.glide) { reorder(next) }
     }
 }

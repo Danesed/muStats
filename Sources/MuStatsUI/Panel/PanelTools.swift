@@ -19,8 +19,6 @@ struct PanelTools: View {
     /// seconds before the window is released, and nothing here should run for them:
     /// no fan polls, no countdown redraws.
     var live = true
-    /// The list to choose and order the tools from, in place of the tools.
-    var isArranging: Binding<Bool> = .constant(false)
 
     /// The stop under the finger while a lever is dragged, shown in the tool's header.
     @State private var awakePreview: Int?
@@ -41,20 +39,13 @@ struct PanelTools: View {
     var body: some View {
         let chosen = settings.settings.panel.visibleTools
         VStack(alignment: .leading, spacing: Design.Space.s) {
-            if isArranging.wrappedValue || chosen.isEmpty {
-                ToolArranger(settings: settings, done: chosen.isEmpty ? nil : { arrange(false) })
-                    .transition(Self.arrival)
-            } else {
-                ForEach(Self.rows(chosen.filter(hasSomethingToActOn)), id: \.self) { row in
-                    HStack(alignment: .top, spacing: Design.Space.s) {
-                        ForEach(row) { tool in
-                            card(tool).contextMenu { menu(tool) }
-                        }
-                    }
-                    .fixedSize(horizontal: false, vertical: true)
-                    .transition(Self.arrival)
+            if chosen.isEmpty { NoTools() }
+            ForEach(Self.rows(chosen.filter(hasSomethingToActOn)), id: \.self) { row in
+                HStack(alignment: .top, spacing: Design.Space.s) {
+                    ForEach(row) { card($0) }
                 }
-                CustomizeButton { arrange(true) }
+                .fixedSize(horizontal: false, vertical: true)
+                .transition(Self.arrival)
             }
         }
         .padding(.horizontal, Design.Space.s)
@@ -112,23 +103,6 @@ struct PanelTools: View {
 
     private static let arrival = AnyTransition.asymmetric(
         insertion: .opacity.combined(with: .scale(scale: 0.98, anchor: .top)), removal: .identity)
-
-    private func arrange(_ on: Bool) {
-        Haptics.tap()
-        withAnimation(Design.Motion.respectingAccessibility(Design.Motion.selection)) { isArranging.wrappedValue = on }
-    }
-
-    /// The same choices where the tool is, for who looks there first.
-    @ViewBuilder
-    private func menu(_ tool: PanelTool) -> some View {
-        Button("Hide \(String(localized: String.LocalizationValue(tool.label)))") {
-            Haptics.tap()
-            withAnimation(Design.Motion.respectingAccessibility(Design.Motion.selection)) {
-                settings.update { _ = $0.panel.hiddenTools.insert(tool) }
-            }
-        }
-        Button("Customize Tools…") { arrange(true) }
-    }
 
     @ViewBuilder
     private func card(_ tool: PanelTool) -> some View {
@@ -326,7 +300,6 @@ struct PanelTools: View {
             working = false
             installError = outcome.failure(String(localized: "The helper was not installed."))
             guard case .installed = outcome else { return }
-            Haptics.success()
             tools.refreshFanStatus()
             // The chip that asked for the helper gets what it asked for.
             if lidAsked {
@@ -339,50 +312,22 @@ struct PanelTools: View {
 
 // MARK: - Choosing the tools
 
-private struct CustomizeButton: View {
-    let action: () -> Void
-    @State private var isHovering = false
-
-    var body: some View {
-        Button(action: action) {
-            Label("Customize", systemImage: "square.grid.2x2")
-                .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(isHovering ? Design.Palette.primaryText : Design.Palette.secondaryText)
-                .padding(.horizontal, Design.Space.l)
-                .frame(height: 24)
-                .background(Capsule().fill(isHovering ? Design.Palette.track : .clear))
-                .contentShape(Capsule())
-        }
-        .buttonStyle(PressableButtonStyle())
-        .onHover { isHovering = $0 }
-        .frame(maxWidth: .infinity)
-        .help("Choose the tools and their order")
-    }
-}
-
-/// The tools to choose from, in the panel.
-private struct ToolArranger: View {
-    let settings: SettingsStore
-    /// Nil while no tool is shown: there is nothing to go back to.
-    let done: (() -> Void)?
+/// Every tool is hidden: where to bring one back.
+private struct NoTools: View {
+    @Environment(\.panelActions) private var actions
 
     var body: some View {
         ToolCard {
             HStack {
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("Your tools").font(.system(size: 13, weight: .semibold))
-                    ToolNote(String(localized: "Click to show or hide. Drag to reorder."))
-                }
+                ToolNote(String(localized: "No tools shown."))
                 Spacer(minLength: Design.Space.m)
-                if let done { SmallButton("Done", action: done) }
+                SmallButton("Open Settings") { actions.openSettings(.tools) }
             }
-            ToolArrangeList(settings: settings)
-                .padding(.horizontal, -Design.Space.m)
         }
     }
 }
 
-/// The same list in the panel and in Settings.
+/// The list in Settings where the tools are shown, hidden and put in order.
 struct ToolArrangeList: View {
     let settings: SettingsStore
     var rowHeight: CGFloat = 32
@@ -541,9 +486,6 @@ struct DiskTool: View {
                 }
             }
             detail(entry)
-        }
-        .onChange(of: entries.filter { $0.phase == .ejected }.count) { before, now in
-            if now > before { Haptics.success() }
         }
     }
 

@@ -294,13 +294,35 @@ struct PanelToolTests {
         let (perform, isEnabled) = (Haptics.perform, Haptics.isEnabled)
         defer { (Haptics.perform, Haptics.isEnabled) = (perform, isEnabled) }
         var taps = 0
-        Haptics.perform = { _ in taps += 1 }
-        Haptics.isEnabled = { true }
-        Haptics.tick()
-        Haptics.stop(atEnd: true)
-        #expect(taps == 2)
+        Haptics.perform = { taps += 1 }
         Haptics.isEnabled = { false }
-        Haptics.tap()
+        let start = ContinuousClock.now + .seconds(60)
+        Haptics.tap(at: start)
+        #expect(taps == 0)
+        // Two at once are one, and the next gesture has its own.
+        Haptics.isEnabled = { true }
+        Haptics.tap(at: start)
+        Haptics.tap(at: start + .milliseconds(40))
+        #expect(taps == 1)
+        Haptics.tap(at: start + .milliseconds(400))
         #expect(taps == 2)
+    }
+
+    @Test("A lever is felt once: at an end, or where it is let go")
+    func lever() {
+        func taps(from position: Double, _ stops: [Int]) -> Int {
+            var touch = LeverTouch(from: position, last: 9)
+            return stops.filter { touch.moved(to: $0) }.count + (touch.released() ? 1 : 0)
+        }
+        #expect(taps(from: 0, [0, 1, 2, 3, 4]) == 1)
+        #expect(taps(from: 3, [3, 4, 5, 6, 7, 8, 9]) == 1)
+        #expect(taps(from: 5, [4, 3, 2, 1, 0]) == 1)
+        // Let go where it was, or only pressed: nothing took.
+        #expect(taps(from: 0, [0]) == 0)
+        #expect(taps(from: 4, [4, 5, 4]) == 0)
+        // Into the end and back out again: the end, then the place it stays.
+        #expect(taps(from: 5, [8, 9, 8, 7]) == 2)
+        // A countdown between two stops is on neither.
+        #expect(taps(from: 4.6, [5]) == 1)
     }
 }

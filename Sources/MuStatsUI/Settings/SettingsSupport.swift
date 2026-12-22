@@ -96,9 +96,10 @@ extension SettingsStore {
     func binding<Value>(_ keyPath: WritableKeyPath<MuStatsKit.Settings, Value>) -> Binding<Value> {
         Binding(get: { self.settings[keyPath: keyPath] },
                 set: { newValue in
-                    // A switch that takes is felt, as a lever is.
-                    if Value.self == Bool.self { Haptics.tap() }
                     self.update { $0[keyPath: keyPath] = newValue }
+                    // Felt once it has taken, so the switch for the taps themselves gives
+                    // one when it goes on and none when it goes off.
+                    if Value.self == Bool.self { Haptics.tap() }
                 })
     }
 

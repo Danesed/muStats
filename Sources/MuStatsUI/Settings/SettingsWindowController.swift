@@ -223,7 +223,7 @@ struct SettingsRootView: View {
                             .accessibilityHidden(true)
                     }
                     Button {
-                        if tab != item { Haptics.tick() }
+                        if tab != item { Haptics.tap() }
                         tab = item
                     } label: {
                         HStack(spacing: Design.Space.s) {

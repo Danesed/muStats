@@ -167,15 +167,13 @@ struct KeyboardLockView: View {
 
     private func begin() {
         guard hold == nil else { return }
-        Haptics.tap()
         hold = Task {
             while held < Self.steps {
                 try? await Task.sleep(for: .seconds(Self.holdTime / Double(Self.steps)))
                 guard !Task.isCancelled else { return }
                 withAnimation(.linear(duration: Self.holdTime / Double(Self.steps))) { held += 1 }
-                Haptics.tick()
             }
-            Haptics.success()
+            Haptics.tap()
             try? await Task.sleep(for: .milliseconds(180))
             guard !Task.isCancelled else { return }
             unlock()

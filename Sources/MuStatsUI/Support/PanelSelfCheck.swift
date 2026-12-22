@@ -75,11 +75,8 @@ public enum PanelSelfCheck {
             note(await settle("\(name) tab", controller, anchor, screen))
         }
 
-        // Choosing the tools, then with fewer of them, then with none, which is the list again.
+        // With fewer tools, then with none, which leaves one line.
         controller.layout?.selectedTab = .tools
-        controller.layout?.arrangesTools = true
-        note(await settle("choosing the tools", controller, anchor, screen))
-        controller.layout?.arrangesTools = false
         settings.update { $0.panel.hiddenTools = [.keepAwake, .sound] }
         note(await settle("tools with two hidden", controller, anchor, screen))
         settings.update { $0.panel.hiddenTools = Set(PanelTool.allCases) }

@@ -572,7 +572,7 @@
 "%@ out" = "%@ out";
 "on hold" = "in pausa";
 
-/* 0.2.8: tools on cards, disks, microphone, keyboard, shorter texts. */
+/* 0.3.0: tools on cards, disks, microphone, keyboard, shorter texts. */
 "You will still be offered the next one." = "Ti verrà proposta la prossima.";
 "Skip This Version" = "Salta questa versione";
 "Readouts, colours, notifications, tools and shortcuts go back to their defaults." = "Letture, colori, notifiche, strumenti e scorciatoie tornano ai valori predefiniti.";
@@ -586,6 +586,8 @@
 "Hidden" = "Nascosto";
 "Haptic feedback" = "Feedback aptico";
 "Trackpad" = "Trackpad";
+"Off, nothing in μStats taps the trackpad." = "Se è spento, μStats non fa vibrare il trackpad.";
+"No tools shown." = "Nessuno strumento visibile.";
 "The lookup asks api.ipify.org. Latency asks captive.apple.com and your router, only while Network is open. Updates come from GitHub." = "L’IP si chiede ad api.ipify.org. La latenza si misura con captive.apple.com e il router, solo mentre Rete è aperto. Gli aggiornamenti arrivano da GitHub.";
 "Unlock the keyboard" = "Sblocca la tastiera";
 "Keyboard locked" = "Tastiera bloccata";
@@ -616,8 +618,6 @@
 "With an external monitor" = "Con un monitor esterno";
 "With an external disk" = "Con un disco esterno";
 "With a USB-C port in use" = "Con una porta USB-C in uso";
-"Hide %@" = "Nascondi %@";
-"Customize Tools…" = "Personalizza strumenti…";
 "Let the Mac sleep" = "Lascia andare in stop il Mac";
 "Keep awake until you turn it off" = "Tieni sveglio finché non lo spegni";
 "With the lid closed" = "A coperchio chiuso";
@@ -630,10 +630,6 @@
 "Helper out of date" = "Helper da aggiornare";
 "Needs a helper" = "Serve un helper";
 "You install it once, with your password." = "Si installa una volta, con la tua password.";
-"Customize" = "Personalizza";
-"Choose the tools and their order" = "Scegli gli strumenti e il loro ordine";
-"Your tools" = "I tuoi strumenti";
-"Done" = "Fine";
 "Brightness" = "Luminosità";
 "Volume" = "Volume";
 "Unmute" = "Riattiva";

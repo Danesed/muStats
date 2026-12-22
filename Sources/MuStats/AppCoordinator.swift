@@ -103,7 +103,7 @@ final class AppCoordinator {
         panel.onVisibilityChange = { [weak self] visible in
             self?.engine.setPanelVisible(visible)
         }
-        panel.onRequestSettings = { [weak self] in self?.showSettings() }
+        panel.onRequestSettings = { [weak self] in self?.showSettings(on: $0) }
         panel.onRequestQuit = { NSApp.terminate(nil) }
         panel.onRequestActivityMonitor = { [weak self] tab in self?.openActivityMonitor(tab: tab) }
 
@@ -240,9 +240,9 @@ final class AppCoordinator {
     /// used to do nothing at all, which is indistinguishable from the app being broken.
     /// Settings, on About when an update is waiting: the gear's badge points there,
     /// and About is where the update is installed or skipped.
-    func showSettings() {
+    func showSettings(on tab: SettingsTab? = nil) {
         panel.hide()
-        settingsWindow.show(on: updater.pending != nil ? .about : nil)
+        settingsWindow.show(on: tab ?? (updater.pending != nil ? .about : nil))
     }
 
     /// The panel hangs from the item, so it goes with it.
@@ -258,22 +258,12 @@ final class AppCoordinator {
         let menu = NSMenu()
         menu.addItem(withTitle: String(localized: "Settings…"), action: #selector(menuShowSettings), keyEquivalent: ",")
             .target = self
-        if settingsStore.settings.panel.showsTools {
-            menu.addItem(withTitle: String(localized: "Customize Tools…"), action: #selector(menuCustomizeTools), keyEquivalent: "")
-                .target = self
-        }
         menu.addItem(.separator())
         menu.addItem(withTitle: String(localized: "Quit μStats"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         statusItem.presentMenu(menu)
     }
 
     @objc private func menuShowSettings() { showSettings() }
-
-    @objc private func menuCustomizeTools() {
-        let anchor = statusItem.anchorRect
-        panelAnchor = anchor
-        panel.showToolArranger(anchoredTo: anchor, on: statusItem.anchorScreen)
-    }
 
     private func lockKeyboard() { KeyboardLock.shared.lock() }
 

@@ -26,6 +26,14 @@ struct GeneralPane: View {
             }
 
             Section {
+                Toggle("Haptic feedback", isOn: settings.binding(\.general.hapticFeedback))
+            } header: {
+                Text("Trackpad")
+            } footer: {
+                SettingsFootnote("Off, nothing in μStats taps the trackpad.")
+            }
+
+            Section {
                 Picker("Update interval", selection: settings.binding(\.general.updateInterval)) {
                     ForEach(GeneralSettings.allowedIntervals, id: \.self) { interval in
                         Text(SettingsLabels.interval(interval)).tag(interval)
@@ -60,12 +68,6 @@ struct GeneralPane: View {
                 Toggle("Show the percent sign", isOn: settings.binding(\.general.showsPercentSign))
             } header: {
                 Text("Units")
-            }
-
-            Section {
-                Toggle("Haptic feedback", isOn: settings.binding(\.general.hapticFeedback))
-            } header: {
-                Text("Trackpad")
             }
 
             Section {

@@ -12,7 +12,7 @@ import MuStatsKit
 public final class PanelController: NSObject, NSWindowDelegate {
 
     public var onVisibilityChange: ((Bool) -> Void)?
-    public var onRequestSettings: (() -> Void)?
+    public var onRequestSettings: ((SettingsTab?) -> Void)?
     public var onRequestQuit: (() -> Void)?
     /// Opens Activity Monitor on the given tab (0 CPU … 4 Network), or as it was left.
     public var onRequestActivityMonitor: ((Int?) -> Void)?
@@ -208,13 +208,6 @@ public final class PanelController: NSObject, NSWindowDelegate {
         layout?.request(module)
     }
 
-    /// Open the panel on the list the tools are chosen and ordered from.
-    public func showToolArranger(anchoredTo anchor: NSRect?, on screen: NSScreen?) {
-        if !isVisible { present(anchoredTo: anchor, on: screen, opensOnAlert: false) }
-        layout?.selectedTab = .tools
-        layout?.arrangesTools = true
-    }
-
     /// The same toggle a row click performs, for `mustats://toggle/<module>`:
     /// scripted driving goes through the identical staged transaction so what it
     /// exercises is what a click exercises.
@@ -235,7 +228,6 @@ public final class PanelController: NSObject, NSWindowDelegate {
         restoreAfterAutoOpen()
         lastHidden = Date()
         layout?.isPanelVisible = false
-        layout?.arrangesTools = false
         engine.setPanelDetails([], processCount: false)
         // A question left open is not one to find again at the next opening, and the
         // few seconds of follow-up after a Quit end with the panel.
@@ -361,7 +353,7 @@ public final class PanelController: NSObject, NSWindowDelegate {
                                  layout: layout, powerTools: powerTools)
             .environment(\.processActions, processActions)
             .environment(\.panelActions, PanelActions(
-                openSettings: { [weak self] in self?.onRequestSettings?() },
+                openSettings: { [weak self] tab in self?.onRequestSettings?(tab) },
                 quit: { [weak self] in self?.onRequestQuit?() },
                 openActivityMonitor: { [weak self] tab in
                     self?.hide()
@@ -989,12 +981,13 @@ final class PanelWindow: NSPanel {
 /// Not `Sendable`: every action targets the main actor by construction, and the
 /// environment only ever carries it between main-actor views.
 public struct PanelActions {
-    public var openSettings: @MainActor () -> Void
+    /// On the pane given, or on the one it opens with.
+    public var openSettings: @MainActor (SettingsTab?) -> Void
     public var quit: @MainActor () -> Void
     public var openActivityMonitor: @MainActor (Int?) -> Void
     public var dismiss: @MainActor () -> Void
 
-    public init(openSettings: @escaping @MainActor () -> Void = {},
+    public init(openSettings: @escaping @MainActor (SettingsTab?) -> Void = { _ in },
                 quit: @escaping @MainActor () -> Void = {},
                 openActivityMonitor: @escaping @MainActor (Int?) -> Void = { _ in },
                 dismiss: @escaping @MainActor () -> Void = {}) {

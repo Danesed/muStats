@@ -136,8 +136,8 @@ struct MoustacheLogo: View {
         let spring = Design.Motion.respectingAccessibility(.spring(duration: 0.45, bounce: 0.35))
         guard let style else {
             taps += 1
-            guard taps >= Self.tapsToGrow else { return taps > 3 ? Haptics.tap() : Haptics.tick() }
-            Haptics.success()
+            Haptics.tap()
+            guard taps >= Self.tapsToGrow else { return }
             taps = 0
             withAnimation(spring) { worn = Moustache.handlebar.rawValue }
             return
@@ -146,7 +146,7 @@ struct MoustacheLogo: View {
             Haptics.tap()
             withAnimation(spring) { worn = next.rawValue }
         } else {
-            Haptics.thud()
+            Haptics.tap()
             withAnimation(Design.Motion.respectingAccessibility(.easeIn(duration: 0.35))) { isFalling = true } completion: {
                 worn = 0
                 isFalling = false

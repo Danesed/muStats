@@ -10,10 +10,11 @@ import MuStatsKit
 /// its own, cut apart from the run. Always is not a longer time and Auto is not a
 /// slower fan, so the lever leaves the run to reach them.
 ///
-/// Dragging moves the lever from stop to stop with a tick in the trackpad for each;
-/// the last stop pulls the lever in from a little way off, so the far right end is
-/// easy to land on and stays put. The value is committed once, when the finger
-/// lifts: the helper and the power manager hear one decision, not a stream.
+/// Dragging moves the lever from stop to stop; the last one pulls it in from a little
+/// way off, so the far right end is easy to land on and stays put. The trackpad taps
+/// once, as the lever drops into an end or where it is let go. The value is committed
+/// once too, when the finger lifts: the helper and the power manager hear one decision,
+/// not a stream.
 ///
 /// At rest the lever sits at `position`, which may fall between stops: that is how
 /// the keep-awake countdown walks it back down the scale as the time runs out.
@@ -42,6 +43,7 @@ struct StopSlider: View {
     let onCommit: (Int) -> Void
 
     @State private var dragIndex: Int?
+    @State private var touch: LeverTouch?
     /// The stop just let go of, held until the setting it asked for comes back as
     /// `position`. Without it the lever spent one frame at the old value, which the
     /// release animation then turned into a lurch back and forth.
@@ -142,12 +144,16 @@ struct StopSlider: View {
                         if share >= Self.endPull { share = 1 }
                         let stop = Int((share * Double(last)).rounded())
                         if stop != dragIndex {
-                            Haptics.stop(atEnd: stop == 0 || stop == last)
+                            var touch = touch ?? LeverTouch(from: position, last: last)
+                            if touch.moved(to: stop) { Haptics.tap() }
+                            self.touch = touch
                             dragIndex = stop
                             onPreview(stop)
                         }
                     }
                     .onEnded { _ in
+                        if touch?.released() == true { Haptics.tap() }
+                        touch = nil
                         if let stop = dragIndex {
                             released = stop
                             onCommit(stop)
