@@ -548,18 +548,32 @@ struct CableTool: View {
     var body: some View {
         ForEach(connections) { connection in
             VStack(alignment: .leading, spacing: Design.Space.s) {
-                ToolHeader(symbol: PanelTool.cable.symbolName, title: PanelTool.cable.label,
-                           value: Self.capacity(connection.cable), lit: false) {
-                    if let name = Self.name(connection) {
-                        Text(verbatim: name)
-                            .font(Design.Text.label)
-                            .foregroundStyle(Design.Palette.secondaryText)
-                            .lineLimit(1)
+                VStack(alignment: .leading, spacing: Design.Space.s) {
+                    ToolHeader(symbol: PanelTool.cable.symbolName, title: PanelTool.cable.label,
+                               value: Self.capacity(connection.cable), lit: false) {
+                        if let name = Self.name(connection) {
+                            Text(verbatim: name)
+                                .font(Design.Text.label)
+                                .foregroundStyle(Design.Palette.secondaryText)
+                                .lineLimit(1)
+                        }
                     }
+                    ToolNote(Self.meaning(connection))
                 }
-                ToolNote(Self.meaning(connection))
+                .accessibilityElement(children: .combine)
+                ForEach(connection.devices, content: row)
             }
-            .accessibilityElement(children: .combine)
+        }
+    }
+
+    /// The one thing plugged straight in has its name and speed above already.
+    @ViewBuilder
+    private func row(_ device: USBDevice) -> some View {
+        if device.isBehindHub {
+            ReadoutRow(device.name ?? String(localized: "USB device"), device.bitsPerSecond.map(Self.rate(bitsPerSecond:)) ?? "")
+        }
+        if let address = device.macAddress {
+            CopyableReadoutRow("MAC", address)
         }
     }
 
@@ -576,6 +590,7 @@ struct CableTool: View {
     /// it now when that is something else.
     static func meaning(_ connection: USBCConnection) -> String {
         let meaning = switch connection.cable?.megabits {
+        case nil where (connection.megabitsNow ?? 0) > 480: String(localized: "It has no chip.")
         case nil: String(localized: "It has no chip. Most of these carry 480 Mbps and up to 60 W.")
         case let speed? where speed >= 40_000: String(localized: "Good for everything, Thunderbolt too.")
         case let speed? where speed >= 5_000: String(localized: "Good for disks, displays and charging.")
@@ -585,8 +600,13 @@ struct CableTool: View {
         return meaning + " " + String(localized: "USB now runs at \(rate(now)).")
     }
 
-    static func rate(_ megabits: Int) -> String {
-        megabits < 1_000 ? "\(megabits) Mbps" : "\(megabits / 1_000) Gbps"
+    static func rate(_ megabits: Int) -> String { rate(bitsPerSecond: megabits * 1_000_000) }
+
+    /// A mouse can be as slow as 1.5 Mbps, the one speed of USB that is not a whole number.
+    static func rate(bitsPerSecond bits: Int) -> String {
+        if bits >= 1_000_000_000 { return "\(bits / 1_000_000_000) Gbps" }
+        let megabits = Double(bits) / 1_000_000
+        return "\(megabits.formatted()) Mbps"
     }
 }
 
@@ -668,16 +688,28 @@ enum ToolSamples {
         return controls
     }()
 
-    /// `MUSTATS_RENDER_CABLE=1`: a monitor on a good cable; `two` adds a charger on a plain
-    /// one.
+    /// `MUSTATS_RENDER_CABLE=1`: a monitor on a good cable, with a disk that is slow there;
+    /// `two` adds a charger on a plain cable, `hub` a hub with a network socket.
     static let cables: USBCables = {
         let cables = USBCables()
         if let sample = asked("CABLE") {
-            let monitor = USBCConnection(id: 1, device: "LG ULTRAWIDE", cable: .init(megabits: 5_000, watts: 100), megabitsNow: 480)
-            cables.show(sample == "two" ? [monitor, .init(id: 2, isCharger: true)] : [monitor])
+            let onMonitor = [USBDevice(id: 0x0011_0000, name: "Portable SSD T7", bitsPerSecond: 480_000_000),
+                             USBDevice(id: 0x0012_0000, name: "USB Receiver", bitsPerSecond: 12_000_000)]
+            let monitor = USBCConnection(id: 1, device: "LG ULTRAWIDE", cable: .init(megabits: 5_000, watts: 100),
+                                         megabitsNow: 480, devices: onMonitor)
+            switch sample {
+            case "two": cables.show([monitor, .init(id: 2, isCharger: true)])
+            case "hub": cables.show([monitor, hub])
+            default: cables.show([monitor])
+            }
         }
         return cables
     }()
+
+    private static let hub = USBCConnection(id: 2, device: "USB3.0 Hub", megabitsNow: 5_000, devices: [
+        .init(id: 0x0222_0000, name: "Card Reader", bitsPerSecond: 5_000_000_000),
+        .init(id: 0x0223_0000, name: "USB 10/100/1000 LAN", bitsPerSecond: 5_000_000_000, macAddress: "00:e0:4c:12:34:56"),
+    ])
 
     /// `MUSTATS_RENDER_DISK=ready`, `held`, `ejected`, or `two` for a hub with two disks.
     static let disks: DiskEjector = {

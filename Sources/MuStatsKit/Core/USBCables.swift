@@ -35,6 +35,34 @@ public struct USBCable: Equatable, Sendable {
     }
 }
 
+/// Something that works over USB on one of the ports. Hubs are the way to these and are
+/// not among them.
+public struct USBDevice: Identifiable, Equatable, Sendable {
+    /// Where macOS puts it: the bus in the top byte, then one digit for each port on the
+    /// way to it.
+    public var id: Int
+    public var name: String?
+    /// What the device and its port agreed on, which is as fast as this pair goes.
+    public var bitsPerSecond: Int?
+    /// The hardware address of a network adapter. Some networks want it before they let
+    /// an adapter in, so it is here with nothing in the socket yet.
+    public var macAddress: String?
+
+    public init(id: Int, name: String?, bitsPerSecond: Int?, macAddress: String? = nil) {
+        self.id = id
+        self.name = name
+        self.bitsPerSecond = bitsPerSecond
+        self.macAddress = macAddress
+    }
+
+    /// Whether there is a hub between it and the Mac.
+    public var isBehindHub: Bool { place != 0 }
+
+    /// The way from the Mac's port. The fast and the slow half of a hub are two hubs to
+    /// macOS, and the same socket has the same digits on both.
+    var place: Int { id & 0xF_FFFF }
+}
+
 /// One USB-C port of the Mac with something in it.
 public struct USBCConnection: Identifiable, Equatable, Sendable {
     /// The number macOS gives the port.
@@ -47,14 +75,16 @@ public struct USBCConnection: Identifiable, Equatable, Sendable {
     public var cable: USBCable?
     /// How fast USB runs over it now.
     public var megabitsNow: Int?
+    public var devices: [USBDevice]
 
     public init(id: Int, device: String? = nil, isCharger: Bool = false, cable: USBCable? = nil,
-                megabitsNow: Int? = nil) {
+                megabitsNow: Int? = nil, devices: [USBDevice] = []) {
         self.id = id
         self.device = device
         self.isCharger = isCharger
         self.cable = cable
         self.megabitsNow = megabitsNow
+        self.devices = devices
     }
 }
 
@@ -124,9 +154,11 @@ enum USBCRegistry {
         }
     }
 
-    static func connections() -> [USBCConnection]? { connections(in: Kind.allCases.flatMap(nodes)) }
+    static func connections() -> [USBCConnection]? {
+        connections(in: Kind.allCases.flatMap(nodes), attached: attached())
+    }
 
-    static func connections(in nodes: [Node]) -> [USBCConnection]? {
+    static func connections(in nodes: [Node], attached: [Attached] = []) -> [USBCConnection]? {
         let ports = nodes.filter { $0.kind == .port && $0.port != nil }
         guard !ports.isEmpty else { return nil }
         let used = Set(ports.filter { $0.properties["ConnectionActive"] as? Bool == true }.compactMap(\.port))
@@ -144,7 +176,7 @@ enum USBCRegistry {
             return USBCConnection(id: port, device: name,
                                   isCharger: first(.power) { $0.properties["WinningPowerSourceOption"] } != nil,
                                   cable: cable(first(.cable, answer), thunderbolt: first(.thunderbolt, speed)),
-                                  megabitsNow: now)
+                                  megabitsNow: now, devices: devices(attached.filter { $0.port == port }))
         }
     }
 
@@ -185,20 +217,99 @@ enum USBCRegistry {
         return text?.isEmpty == false ? text : nil
     }
 
-    private static func nodes(_ kind: Kind) -> [Node] {
+    // MARK: What is on the port
+
+    /// A USB device as the registry has it.
+    struct Attached {
+        /// The port of the Mac it is reached through.
+        var port: Int
+        var location: Int
+        var name: String?
+        var bitsPerSecond: Int?
+        var deviceClass = 0
+        /// Part of the hub or the monitor it is in: it cannot be unplugged.
+        var isBuiltIn = false
+        var interfaceClasses: [Int] = []
+        var macAddress: String?
+    }
+
+    static func devices(_ attached: [Attached]) -> [USBDevice] {
+        attached.filter(isWorthShowing)
+            .map { USBDevice(id: $0.location, name: $0.name, bitsPerSecond: $0.bitsPerSecond, macAddress: $0.macAddress) }
+            .sorted { ($0.place, $0.id) < ($1.place, $1.id) }
+    }
+
+    /// Leaves out what nobody plugged in: the hubs, the note a USB-C hub keeps about its
+    /// display output (a billboard), and the part of a monitor that takes its settings.
+    private static func isWorthShowing(_ device: Attached) -> Bool {
+        let hub = 0x09, billboard = 0x11, input = 0x03, ownKind = 0xFF
+        if device.deviceClass == hub || device.deviceClass == billboard { return false }
+        guard device.isBuiltIn, device.macAddress == nil else { return true }
+        return !device.interfaceClasses.allSatisfy { $0 == input || $0 == ownKind }
+    }
+
+    private static func attached() -> [Attached] {
+        entries("IOUSBHostDevice") { entry in
+            // The Mac's own ports carry the number of the socket they end in.
+            guard let port = nearest("usb-c-port-number", from: entry, upwards: true) as? Data, let number = port.first,
+                  let location = property("locationID", of: entry) as? Int else { return nil }
+            return Attached(port: Int(number), location: location,
+                            name: text(property("kUSBProductString", of: entry)) ?? text(property("USB Product Name", of: entry)),
+                            bitsPerSecond: property("UsbLinkSpeed", of: entry) as? Int,
+                            deviceClass: property("bDeviceClass", of: entry) as? Int ?? 0,
+                            isBuiltIn: property("USBPortType", of: entry) as? Int == 1,
+                            interfaceClasses: interfaceClasses(of: entry),
+                            macAddress: macAddress(of: entry))
+        }
+    }
+
+    /// A phone has a network side too, which macOS uses for itself and marks as hidden.
+    private static func macAddress(of device: io_registry_entry_t) -> String? {
+        guard let bytes = nearest("IOMACAddress", from: device, upwards: false) as? Data, bytes.count == 6,
+              nearest("HiddenConfiguration", from: device, upwards: false) == nil else { return nil }
+        return bytes.map { String(format: "%02x", $0) }.joined(separator: ":")
+    }
+
+    private static func interfaceClasses(of device: io_registry_entry_t) -> [Int] {
         var iterator: io_iterator_t = 0
-        guard IOServiceGetMatchingServices(kIOMainPortDefault, IOServiceMatching(kind.rawValue), &iterator)
+        guard IORegistryEntryGetChildIterator(device, kIOServicePlane, &iterator) == KERN_SUCCESS else { return [] }
+        return walk(iterator) { property("bInterfaceClass", of: $0) as? Int }
+    }
+
+    // MARK: Reading the registry
+
+    private static func property(_ key: String, of entry: io_registry_entry_t) -> Any? {
+        IORegistryEntryCreateCFProperty(entry, key as CFString, nil, 0)?.takeRetainedValue()
+    }
+
+    private static func nearest(_ key: String, from entry: io_registry_entry_t, upwards: Bool) -> Any? {
+        let way = kIORegistryIterateRecursively | (upwards ? kIORegistryIterateParents : 0)
+        return IORegistryEntrySearchCFProperty(entry, kIOServicePlane, key as CFString, nil, IOOptionBits(way))
+    }
+
+    private static func entries<T>(_ matching: String, _ read: (io_registry_entry_t) -> T?) -> [T] {
+        var iterator: io_iterator_t = 0
+        guard IOServiceGetMatchingServices(kIOMainPortDefault, IOServiceMatching(matching), &iterator)
                 == KERN_SUCCESS else { return [] }
+        return walk(iterator, read)
+    }
+
+    /// Reads each entry once, and lets go of them and of the iterator.
+    private static func walk<T>(_ iterator: io_iterator_t, _ read: (io_registry_entry_t) -> T?) -> [T] {
         defer { IOObjectRelease(iterator) }
-        var found: [Node] = []
+        var found: [T] = []
         while case let entry = IOIteratorNext(iterator), entry != 0 {
             defer { IOObjectRelease(entry) }
-            var properties: [String: Any] = [:]
-            for key in kind.keys {
-                properties[key] = IORegistryEntryCreateCFProperty(entry, key as CFString, nil, 0)?.takeRetainedValue()
-            }
-            found.append(Node(kind: kind, properties: properties))
+            if let value = read(entry) { found.append(value) }
         }
         return found
+    }
+
+    private static func nodes(_ kind: Kind) -> [Node] {
+        entries(kind.rawValue) { entry in
+            var properties: [String: Any] = [:]
+            for key in kind.keys { properties[key] = property(key, of: entry) }
+            return Node(kind: kind, properties: properties)
+        }
     }
 }

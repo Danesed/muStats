@@ -300,6 +300,71 @@ struct USBCableTests {
         #expect(CableTool.meaning(.init(id: 1, cable: .init(megabits: 5_000, watts: 60), megabitsNow: 480)).contains("480 Mbps"))
     }
 
+    /// A hub from VIA Labs with a network socket, as macOS lists it: two hubs for its two
+    /// halves, one more inside, and a billboard. Then a monitor with an iPhone on it.
+    private let bus: [USBCRegistry.Attached] = [
+        .init(port: 3, location: 0x0220_0000, name: "USB3.0 Hub", bitsPerSecond: 5_000_000_000, deviceClass: 9),
+        .init(port: 3, location: 0x0221_0000, name: "USB 10/100/1000 LAN", bitsPerSecond: 5_000_000_000,
+              interfaceClasses: [2, 10], macAddress: "00:e0:4c:12:34:56"),
+        .init(port: 3, location: 0x0210_0000, name: "USB2.0 Hub", bitsPerSecond: 480_000_000, deviceClass: 9),
+        .init(port: 3, location: 0x0212_0000, name: "USB 2.0 Hub", bitsPerSecond: 480_000_000, deviceClass: 9),
+        .init(port: 3, location: 0x0212_1000, name: "USB 2.0 BILLBOARD", bitsPerSecond: 480_000_000, deviceClass: 0x11),
+        .init(port: 1, location: 0x0010_0000, name: "USB2.1 Hub", bitsPerSecond: 480_000_000, deviceClass: 9),
+        .init(port: 1, location: 0x0015_0000, name: "HID Device", bitsPerSecond: 480_000_000, isBuiltIn: true,
+              interfaceClasses: [3]),
+        .init(port: 1, location: 0x0012_0000, name: "iPhone", bitsPerSecond: 480_000_000, interfaceClasses: [6, 255, 2, 10]),
+    ]
+
+    @Test("What is on a hub is listed under its own cable, without the hub's insides")
+    func hub() throws {
+        let found = try #require(USBCRegistry.connections(in: [port(1), port(2), port(3)], attached: bus))
+        #expect(found.map { $0.devices.map(\.name) } == [["iPhone"], [], ["USB 10/100/1000 LAN"]])
+        let adapter = try #require(found.last?.devices.first)
+        #expect(adapter.bitsPerSecond == 5_000_000_000)
+        #expect(adapter.macAddress == "00:e0:4c:12:34:56")
+        #expect(adapter.isBehindHub)
+    }
+
+    @Test("A part that cannot be unplugged is shown when it does something for the person")
+    func builtIn() {
+        func shown(_ classes: [Int], mac: String? = nil) -> Bool {
+            !USBCRegistry.devices([.init(port: 1, location: 0x0011_0000, isBuiltIn: true, interfaceClasses: classes,
+                                         macAddress: mac)]).isEmpty
+        }
+        #expect(shown([8]), "a card reader")
+        #expect(shown([1, 3]), "a sound socket with buttons")
+        #expect(shown([255], mac: "00:e0:4c:12:34:56"), "a network adapter with a driver of its own")
+        #expect(!shown([3]))
+        #expect(!shown([255]))
+        #expect(!shown([]))
+    }
+
+    @Test("Things keep the order of the sockets, whichever half of the hub they use")
+    func order() {
+        let found = USBCRegistry.devices([0x0223_0000, 0x0212_4000, 0x0221_0000, 0x0212_0000].map { .init(port: 3, location: $0) })
+        #expect(found.map(\.id) == [0x0221_0000, 0x0212_0000, 0x0212_4000, 0x0223_0000])
+    }
+
+    @Test("Something plugged straight in is not behind a hub")
+    func direct() {
+        #expect(!USBDevice(id: 0x0220_0000, name: "Portable SSD T7", bitsPerSecond: 10_000_000_000).isBehindHub)
+        #expect(USBDevice(id: 0x0220_1000, name: nil, bitsPerSecond: nil).isBehindHub)
+    }
+
+    @Test("Speeds are written the way USB names them")
+    func speeds() {
+        #expect([12_000_000, 480_000_000, 5_000_000_000, 20_000_000_000].map(CableTool.rate(bitsPerSecond:))
+                == ["12 Mbps", "480 Mbps", "5 Gbps", "20 Gbps"])
+        #expect(CableTool.rate(bitsPerSecond: 1_500_000) == "\(1.5.formatted()) Mbps")
+    }
+
+    @Test("A cable without a chip that runs fast is not called slow")
+    func chipless() {
+        #expect(!CableTool.meaning(.init(id: 1, megabitsNow: 5_000)).contains("480"))
+        #expect(CableTool.meaning(.init(id: 1, megabitsNow: 5_000)).contains("5 Gbps"))
+        #expect(CableTool.meaning(.init(id: 1)).contains("480"))
+    }
+
     @Test("Looking at the ports of this Mac is quick")
     func cost() {
         let clock = ContinuousClock()

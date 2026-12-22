@@ -120,6 +120,7 @@
 "Export…" = "Esporta…";
 "Extras" = "Extra";
 "Factory MAC" = "MAC di fabbrica";
+"private" = "privato";
 "Fair" = "Discreto";
 "Fan" = "Ventola";
 "Fan Speed" = "Velocità ventola";
@@ -648,6 +649,8 @@
 "macOS is still using it (%@). It ejects when macOS is done." = "macOS lo sta ancora usando (%@). Esce quando macOS ha finito.";
 "In use. It ejects when these quit:" = "In uso. Esce quando si chiudono:";
 "Unknown" = "Sconosciuto";
+"It has no chip." = "Non ha un chip.";
+"USB device" = "Dispositivo USB";
 "It has no chip. Most of these carry 480 Mbps and up to 60 W." = "Non ha un chip. Di solito questi cavi portano 480 Mbps e fino a 60 W.";
 "Good for everything, Thunderbolt too." = "Va bene per tutto, anche Thunderbolt.";
 "Good for charging. Slow for disks and displays." = "Va bene per la ricarica. Lento per dischi e schermi.";
