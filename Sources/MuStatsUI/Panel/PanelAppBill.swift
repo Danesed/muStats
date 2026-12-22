@@ -127,9 +127,15 @@ struct PanelAppBill: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(app.name)
-        .accessibilityValue(AppBillColumn.allCases.map { "\($0.title) \(value(app, $0))" }.joined(separator: ", ")
-                            + (demoted ? ", " + String(localized: String.LocalizationValue(ProcessActionCopy.markerTitle())) : "")
-                            + (app.cores.map { ", " + PanelCoreBadge.explanation($0) } ?? ""))
+        .accessibilityValue(spoken(app, demoted: demoted))
+    }
+
+    /// The row's figures and marks, as VoiceOver reads them.
+    private func spoken(_ app: AppUsage, demoted: Bool) -> String {
+        var parts: [String] = AppBillColumn.allCases.map { "\($0.title) \(value(app, $0))" }
+        if demoted { parts.append(String(localized: String.LocalizationValue(ProcessActionCopy.markerTitle()))) }
+        if let cores = app.cores { parts.append(PanelCoreBadge.explanation(cores)) }
+        return parts.joined(separator: ", ")
     }
 
     private func value(_ app: AppUsage, _ column: AppBillColumn) -> String {

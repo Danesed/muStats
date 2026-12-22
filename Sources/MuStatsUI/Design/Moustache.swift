@@ -64,15 +64,23 @@ struct MoustacheShape: Shape {
         static let zero = Points(values: [])
 
         private static func merge(_ a: Points, _ b: Points, _ sign: CGFloat) -> Points {
-            let count = max(a.values.count, b.values.count)
-            return Points(values: (0..<count).map {
-                ($0 < a.values.count ? a.values[$0] : 0) + sign * ($0 < b.values.count ? b.values[$0] : 0)
-            })
+            var merged = a.values
+            if merged.count < b.values.count {
+                merged += [CGFloat](repeating: 0, count: b.values.count - merged.count)
+            }
+            for (index, value) in b.values.enumerated() { merged[index] += sign * value }
+            return Points(values: merged)
         }
         static func + (a: Points, b: Points) -> Points { merge(a, b, 1) }
         static func - (a: Points, b: Points) -> Points { merge(a, b, -1) }
-        mutating func scale(by factor: Double) { for index in values.indices { values[index] *= factor } }
-        var magnitudeSquared: Double { values.reduce(0) { $0 + Double($1 * $1) } }
+        mutating func scale(by factor: Double) {
+            for index in values.indices { values[index] *= CGFloat(factor) }
+        }
+        var magnitudeSquared: Double {
+            var sum = 0.0
+            for value in values { sum += Double(value * value) }
+            return sum
+        }
     }
 }
 
