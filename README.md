@@ -70,7 +70,7 @@ behaves differently, please [open an issue](https://github.com/Danesed/muStats/i
 
 ## Tools
 
-A tab in the panel. Show the tools you use, in the order you want.
+A tab in the panel. Choose the tools and their order in Settings > Tools.
 
 | Tool | What it does | Needs |
 | --- | --- | --- |
@@ -153,10 +153,6 @@ left and power draw; fan speed; uptime.
 
 </td>
 <td valign="top">
-
-**Choose and order your tools**
-
-<img src="docs/screenshots/panel-arrange.png" alt="The list of tools, with a tick for each one that is shown and a handle to drag it" width="380">
 
 **Quit or move to the efficiency cores**
 

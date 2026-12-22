@@ -49,13 +49,12 @@ MUSTATS_RENDER_TAB=chip  render panel-chip-load panel --scenario underLoad
 unset MUSTATS_RENDER_CHIP
 
 # Every tool at once: a timed keep-awake session, the fans at 40%, a monitor, two apps
-# with their own volume, an external disk and two USB-C cables. Then the list that
-# chooses the tools.
+# with their own volume, an external disk and two USB-C cables. Then the settings that
+# choose the tools.
 export MUSTATS_RENDER_AWAKE=163 MUSTATS_RENDER_FANS=1 MUSTATS_RENDER_SOUND=1 \
   MUSTATS_RENDER_MONITOR=70 MUSTATS_RENDER_DISK=held MUSTATS_RENDER_CABLE=1
 MUSTATS_RENDER_TAB=tools render panel-tools panel --scenario nominal
-MUSTATS_RENDER_TAB=tools MUSTATS_RENDER_ARRANGE=1 render panel-arrange panel --scenario nominal
-MUSTATS_SETTINGS_TAB=tools one "$DOCS/settings-tools.png" settings --scale 2 --dark --scenario nominal
+MUSTATS_SETTINGS_TAB=tools render settings-tools settings --scenario nominal
 unset MUSTATS_RENDER_AWAKE MUSTATS_RENDER_FANS MUSTATS_RENDER_SOUND \
   MUSTATS_RENDER_MONITOR MUSTATS_RENDER_DISK MUSTATS_RENDER_CABLE
 MUSTATS_SETTINGS_TAB=menuBar MUSTATS_RINGS=1 \
@@ -89,7 +88,7 @@ done
 
 # The README shows some of the website's dark pictures.
 for name in menubar-base menubar-graphs menubar-icons menubar-rings menubar-tools \
-            panel-actions panel-alert panel-apps panel-arrange panel-chip panel-today panel-tools; do
+            panel-actions panel-alert panel-apps panel-chip panel-today panel-tools settings-tools; do
   cp "$OUT/dark/$name.png" "$DOCS/$name.png"
 done
 

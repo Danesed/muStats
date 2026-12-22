@@ -4,7 +4,7 @@ Each release has up to three groups: New, Improved and Fixed. `Scripts/appcast.p
 this file, so the update window and this page always say the same thing. Keep the
 headings exactly as they are below.
 
-## 0.2.8
+## 0.3.0
 
 ### New
 
@@ -18,13 +18,13 @@ headings exactly as they are below.
   screen to unlock. It unlocks by itself after 5 minutes.
 - USB-C Cable, in Tools: the speed and power of each connected cable. Needs Apple silicon.
 - Keep the Mac awake until an app quits or a process ends.
-- Choose and order your tools: click Customize in the Tools tab. Settings has the same
-  list, and one for the panel modules.
+- Choose and order your tools in Settings > Tools, and the panel modules in Settings >
+  Panel: click to show or hide, drag to move.
 - Always on Efficiency Cores, in an app's right-click menu: μStats moves the app each time
   it opens.
 - A letter beside each app says which cores it runs on: P for performance, E for
   efficiency, S for the super cores of an M5.
-- Trackpad feedback on levers, switches and lists. Turn it off in Settings > General.
+- Trackpad feedback: one tap for each gesture. Turn it off in Settings > General.
 
 ### Improved
 

@@ -124,6 +124,7 @@
   .panel { border-radius: var(--card); padding: clamp(24px, 4vw, 52px); display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 380px); gap: clamp(24px, 5vw, 72px); align-items: center; overflow: hidden; background: var(--surface); }
   .panel.sand { background: var(--sand); }
   .panel.slate { background: var(--slate); }
+  .panel.window { grid-template-columns: minmax(0, 1fr) minmax(0, 620px); }
   .tools { margin: 0; display: grid; }
   .tools div { padding: 13px 0; border-top: 1px solid var(--line); }
   .tools div:first-child { border-top: 0; }
@@ -136,7 +137,7 @@
   .q i { width: 9px; height: 9px; border-radius: 50%; flex: none; }
   .say { font: .82rem/1.45 var(--mono); color: var(--ink); background: color-mix(in srgb, var(--bg) 70%, transparent); border-radius: 14px; padding: 11px 15px; overflow-wrap: anywhere; justify-self: start; }
   .say span { color: var(--ink-3); }
-  @media (max-width: 800px) { .panel { grid-template-columns: 1fr; } .panel .view { max-height: 300px; justify-self: center; } .panel .view.tail { height: 300px; } }
+  @media (max-width: 800px) { .panel, .panel.window { grid-template-columns: 1fr; } .panel .view { max-height: 300px; justify-self: center; } .panel .view.tail { height: 300px; } }
 
   /* Tiles */
   .tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-top: clamp(28px, 4vw, 52px); }
@@ -376,13 +377,13 @@ Temperature CPU 55°C  GPU 47°C  fan 2334 RPM</div>
         </dl>
         <span class="shot"><img class="for-light" loading="lazy" src="shots/light/panel-tools.png" width="380" alt="Tools: a card for each tool, with Keep Awake on and the fans at 40%" data-it-alt="Strumenti: una scheda per ogni strumento, con Mac sveglio acceso e le ventole al 40%"><img class="for-dark" loading="lazy" src="shots/dark/panel-tools.png" width="380" alt="Tools: a card for each tool, with Keep Awake on and the fans at 40%" data-it-alt="Strumenti: una scheda per ogni strumento, con Mac sveglio acceso e le ventole al 40%"></span>
       </article>
-      <article class="panel slate">
+      <article class="panel slate window">
         <div class="text">
           <h3 data-it="Scegli e riordina">Choose and reorder</h3>
-          <p class="body" data-it="Un clic mostra o nasconde uno strumento, un trascinamento lo sposta. I moduli del pannello funzionano allo stesso modo.">Click to show or hide a tool, drag to move it. The modules of the panel work the same way.</p>
+          <p class="body" data-it="In Impostazioni, un clic mostra o nasconde uno strumento e un trascinamento lo sposta. I moduli del pannello funzionano allo stesso modo.">In Settings, click to show or hide a tool and drag to move it. The modules of the panel work the same way.</p>
           <p class="fine" data-it="Monitor, ventole e cavo USB-C richiedono Apple silicon.">Monitor, Fans and USB-C Cable need Apple silicon.</p>
         </div>
-        <span class="shot"><img class="for-light" loading="lazy" src="shots/light/panel-arrange.png" width="380" alt="The list of tools, with a tick for each one that is shown and a handle to drag it" data-it-alt="L'elenco degli strumenti, con un segno di spunta per quelli visibili e una maniglia per spostarli"><img class="for-dark" loading="lazy" src="shots/dark/panel-arrange.png" width="380" alt="The list of tools, with a tick for each one that is shown and a handle to drag it" data-it-alt="L'elenco degli strumenti, con un segno di spunta per quelli visibili e una maniglia per spostarli"></span>
+        <span class="shot"><img class="for-light" loading="lazy" src="shots/light/settings-tools.png" width="620" alt="Settings, Tools: the list of tools, with a tick for each one that is shown and a handle to drag it" data-it-alt="Impostazioni, Strumenti: l'elenco degli strumenti, con un segno di spunta per quelli visibili e una maniglia per spostarli"><img class="for-dark" loading="lazy" src="shots/dark/settings-tools.png" width="620" alt="Settings, Tools: the list of tools, with a tick for each one that is shown and a handle to drag it" data-it-alt="Impostazioni, Strumenti: l'elenco degli strumenti, con un segno di spunta per quelli visibili e una maniglia per spostarli"></span>
       </article>
     </div>
   </div>
