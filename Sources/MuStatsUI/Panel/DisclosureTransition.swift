@@ -73,9 +73,9 @@ private struct RevealLayout: Layout {
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        guard let subview = subviews.first else { return }
-        let full = subview.sizeThatFits(ProposedViewSize(width: bounds.width, height: nil))
-        subview.place(at: CGPoint(x: bounds.minX, y: bounds.minY), anchor: .topLeading,
-                      proposal: ProposedViewSize(width: bounds.width, height: full.height))
+        // No height proposed, as in `sizeThatFits`: the subview takes its full one, and
+        // the measurement it has just answered is not asked for again.
+        subviews.first?.place(at: CGPoint(x: bounds.minX, y: bounds.minY), anchor: .topLeading,
+                              proposal: ProposedViewSize(width: bounds.width, height: nil))
     }
 }

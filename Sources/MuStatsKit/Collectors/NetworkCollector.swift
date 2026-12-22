@@ -179,7 +179,9 @@ public final class NetworkCollector: MetricSource {
     func setWiFiDetailsEnabled(_ enabled: Bool) {
         guard enabled != wifiDetailsEnabled else { return }
         wifiDetailsEnabled = enabled
-        lastWiFiRead = nil
+        // The details are due at once. Going back to the name alone asks nothing: the
+        // name is already here.
+        if enabled { lastWiFiRead = nil }
         if !enabled { wifi = wifi?.ssid.map { WiFiInfo(ssid: $0) } }
     }
 
@@ -410,7 +412,7 @@ public final class NetworkCollector: MetricSource {
         let wifiLinkIsUp = links.first { $0.name == wifiInterfaceName }?.isUp ?? false
         // `lastWiFiRead` is a ContinuousClock instant, so a sleep counts against the
         // interval and the link quality is re-read on the first sample after a wake.
-        refreshWiFi(force: false, linkIsUp: wifiLinkIsUp)
+        refreshWiFi(linkIsUp: wifiLinkIsUp, configurationWasRead: readsConfiguration)
 
         // Returns immediately whether or not it starts anything: the round trip belongs
         // to URLSession's queues, so nothing behind us on the sampling queue waits for
@@ -837,19 +839,33 @@ public final class NetworkCollector: MetricSource {
 
     // MARK: Wi-Fi
 
-    private func refreshWiFi(force: Bool, linkIsUp: Bool) {
+    private func refreshWiFi(linkIsUp: Bool, configurationWasRead: Bool) {
         guard linkIsUp else {
-            // Left un-timestamped on purpose: the read should happen on the first sample
-            // after the link comes back, not up to an interval later.
+            // The read should happen on the first sample after the link comes back, not
+            // up to an interval later.
             wifi = nil
+            lastWiFiRead = nil
             return
         }
-        if !force, let last = lastWiFiRead,
-           Monotonic.seconds(since: last) < Self.wifiRefreshInterval { return }
+        guard Self.wifiIsDue(detailsEnabled: wifiDetailsEnabled,
+                             configurationWasRead: configurationWasRead,
+                             sinceLastRead: lastWiFiRead.map { Monotonic.seconds(since: $0) })
+        else { return }
         lastWiFiRead = Monotonic.now
         wifi = Self.readWiFi(detailsEnabled: wifiDetailsEnabled,
                              identity: { CWWiFiClient.shared().interface()?.ssid() },
                              details: { self.readWiFi() })
+    }
+
+    /// The signal moves by the second, so the details are read on a timer. The name of
+    /// the network changes only when the Mac joins another one, which configd reports:
+    /// it is read with the addresses and not in between. Each read is a round trip to
+    /// `wifid`, cheap here (0.04 ms of CPU) but one that wakes another process and holds
+    /// the sampling queue while it waits.
+    static func wifiIsDue(detailsEnabled: Bool, configurationWasRead: Bool,
+                          sinceLastRead: TimeInterval?) -> Bool {
+        guard let sinceLastRead else { return true }
+        return detailsEnabled ? sinceLastRead >= wifiRefreshInterval : configurationWasRead
     }
 
     static func readWiFi(detailsEnabled: Bool, identity: () -> String?,

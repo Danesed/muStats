@@ -163,7 +163,10 @@ struct PanelModuleView: View {
     // MARK: Header
 
     private var header: some View {
-        Button(action: toggleCollapsed) {
+        // Formatted once for the whole row: the glyph, the number, the caption and the
+        // spoken value all read it.
+        let summary = PanelSummary.make(for: module, engine: engine, formatter: formatter)
+        return Button(action: toggleCollapsed) {
           VStack(spacing: 3) {
             HStack(spacing: Design.Space.m) {
                 Image(systemName: "chevron.right")
@@ -188,7 +191,7 @@ struct PanelModuleView: View {
                     .frame(width: nameColumnWidth, alignment: .leading)
                 sparkline
                 Spacer(minLength: Design.Space.s)
-                headlineValue
+                headlineValue(summary)
                     // The number outranks the gap in front of it: without this the
                     // `HStack` splits any shortfall between the `Spacer` and the value,
                     // so "7.4 GB" could render as "7.4…" with slack sitting unused to
@@ -307,7 +310,7 @@ struct PanelModuleView: View {
     }
 
     @ViewBuilder
-    private var headlineValue: some View {
+    private func headlineValue(_ summary: PanelSummary) -> some View {
         if let value = summary.value {
             HStack(alignment: .firstTextBaseline, spacing: isExpanded ? Design.Space.s : Design.Space.xs) {
                 ZStack(alignment: .trailing) {
@@ -323,10 +326,12 @@ struct PanelModuleView: View {
                     HStack(alignment: .firstTextBaseline, spacing: Design.Space.s) {
                         if let lead = summary.leadValue {
                             headlineReading(symbol: summary.leadSymbol, value: lead,
-                                            reserved: summary.reservedReadingText)
+                                            reserved: summary.reservedReadingText,
+                                            emphasis: summary.emphasis)
                         }
                         headlineReading(symbol: summary.symbol, value: value,
-                                        reserved: summary.reservedReadingText)
+                                        reserved: summary.reservedReadingText,
+                                        emphasis: summary.emphasis)
                     }
                     // Never cut. When the row is short of room the sparkline gives way,
                     // since it has no minimum width, and the reading stays whole.
@@ -356,7 +361,8 @@ struct PanelModuleView: View {
     /// One glyph-and-number unit of the headline. Tight internally so the wider
     /// gap falls between two units, where a second reading needs to separate.
     @ViewBuilder
-    private func headlineReading(symbol: String?, value: String, reserved: String? = nil) -> some View {
+    private func headlineReading(symbol: String?, value: String, reserved: String? = nil,
+                                 emphasis: PanelSummary.Emphasis) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: Design.Space.xxs) {
             if let symbol {
                 Image(systemName: symbol)
@@ -371,7 +377,7 @@ struct PanelModuleView: View {
                         .accessibilityHidden(true)
                 }
                 Group {
-                    if summary.emphasis == .state {
+                    if emphasis == .state {
                         Text(value).font(Design.Text.value)
                     } else {
                         UnitText.text(value, size: isExpanded ? 20 : 13, weight: .semibold)
@@ -398,12 +404,6 @@ struct PanelModuleView: View {
                 s.panel.collapsedModules = s.panel.collapsedModules(toggling: module)
             }
         }
-    }
-
-    // MARK: Summary
-
-    private var summary: PanelSummary {
-        .make(for: module, engine: engine, formatter: formatter)
     }
 
 }
@@ -577,15 +577,44 @@ extension PanelSummary {
     /// digits) rather than from the live numbers alone, so every row's primary figure
     /// stays anchored as readings fluctuate while still expanding if an extraordinary
     /// live caption exceeds the template.
+    @MainActor
     static func captionColumnWidth(for modules: [PanelModule],
                                    summaries: [PanelSummary] = [],
                                    formatter: MetricFormatter) -> CGFloat {
-        let font = NSFont.monospacedDigitSystemFont(ofSize: Design.Text.captionSize, weight: .regular)
         let templates = modules.compactMap { widestCaption(for: $0, formatter: formatter) }
         let live = summaries.compactMap(\.caption)
-        let widest = (templates + live).map {
-            ($0 as NSString).size(withAttributes: [.font: font]).width
-        }.max() ?? 0
-        return ceil(widest)
+        return ceil((templates + live).map { PanelTextWidth.caption($0) }.max() ?? 0)
+    }
+}
+
+/// Widths of the short texts the panel's columns are sized from.
+///
+/// The panel asks for the same handful on every sample, and laying a string out to
+/// learn its width costs far more than looking it up.
+@MainActor
+enum PanelTextWidth {
+    private static var captions: [String: CGFloat] = [:]
+    private static var names: [String: CGFloat] = [:]
+
+    private static let captionFont = NSFont.monospacedDigitSystemFont(ofSize: Design.Text.captionSize,
+                                                                      weight: .regular)
+    private static let nameFont = NSFont.systemFont(ofSize: 12)
+
+    /// The caption font sets every digit at one width, so "load 3.7" and "load 8.1"
+    /// are one entry and the table stays as small as the list of captions.
+    static func caption(_ text: String) -> CGFloat {
+        let shape = String(text.map { $0.isASCII && $0.isNumber ? "0" : $0 })
+        return width(of: shape, font: captionFont, in: &captions)
+    }
+
+    static func name(_ text: String) -> CGFloat {
+        width(of: text, font: nameFont, in: &names)
+    }
+
+    private static func width(of text: String, font: NSFont, in table: inout [String: CGFloat]) -> CGFloat {
+        if let known = table[text] { return known }
+        let width = (text as NSString).size(withAttributes: [.font: font]).width
+        table[text] = width
+        return width
     }
 }

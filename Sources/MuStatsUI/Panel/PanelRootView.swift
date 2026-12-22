@@ -64,6 +64,8 @@ public struct PanelRootView: View {
     }
 
     public var body: some View {
+        // Worked out once: the status line and the rows' emphasis are the same answer.
+        let insight = self.insight
         VStack(alignment: .leading, spacing: 0) {
             // An update waiting is shown by a badge on the gear, and handled in
             // Settings > About: the panel is for readings.
@@ -101,7 +103,7 @@ public struct PanelRootView: View {
                         } else {
                             let captionColumnWidth = captionColumnWidth
                             let nameColumnWidth = nameColumnWidth
-                            let emphasis = rowEmphasis
+                            let emphasis = rowEmphasis(insight)
                             ForEach(PanelGroup.arrange(modules), id: \.group) { entry in
                                 PanelGroupLabel(entry.group.title)
                                 VStack(alignment: .leading, spacing: 0) {
@@ -247,12 +249,11 @@ public struct PanelRootView: View {
 
     /// Which rows stand out and which step back, from the same alert test and the
     /// same notice the status line uses, so the rows and the line cannot disagree.
-    private var rowEmphasis: [PanelModule: PanelRowEmphasis] {
+    private func rowEmphasis(_ insight: PanelInsight) -> [PanelModule: PanelRowEmphasis] {
         let panel = settings.settings.panel
         let alerting = panel.showsAlertColors
             ? Set(modules.filter { PanelAlert.level(for: $0, engine: engine) != .none }) : []
         let collapsed = layout?.collapsedModulesOverride ?? panel.collapsedModules
-        let insight = insight
         return PanelRowEmphasis.assign(modules, alerting: alerting,
                                        noticed: insight.isNotice ? insight.module : nil,
                                        expanded: Set(modules.filter { !collapsed.contains($0) }),
@@ -309,11 +310,7 @@ public struct PanelRootView: View {
 
     /// Wide enough for the longest module name, so every sparkline starts at one x.
     private var nameColumnWidth: CGFloat {
-        let font = NSFont.systemFont(ofSize: 12)
-        let widest = modules.map {
-            ($0.label as NSString).size(withAttributes: [.font: font]).width
-        }.max() ?? 0
-        return ceil(widest)
+        ceil(modules.map { PanelTextWidth.name($0.label) }.max() ?? 0)
     }
 
     /// One fixed width for every row's qualifier column across the visible modules.

@@ -1,5 +1,5 @@
 import Testing
-import Foundation
+import AppKit
 @testable import MuStatsKit
 @testable import MuStatsUI
 
@@ -119,5 +119,14 @@ struct PanelDisplayTests {
         }
         #expect(Set(widths).count == 1)
         #expect((widths.first ?? 0) > 0)
+    }
+
+    @Test("a remembered caption width is the width of the text itself")
+    func rememberedWidths() {
+        let font = NSFont.monospacedDigitSystemFont(ofSize: Design.Text.captionSize, weight: .regular)
+        for text in ["load 3.7", "load 8.1", "pressure 32%", "11.7 W out", "ventola 27%", "37% liberi", ""] {
+            let measured = (text as NSString).size(withAttributes: [.font: font]).width
+            #expect(abs(PanelTextWidth.caption(text) - measured) < 0.01, "\(text)")
+        }
     }
 }

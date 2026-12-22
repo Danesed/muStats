@@ -62,6 +62,21 @@ struct PerformanceDemandTests {
         #expect(detailedReads == 1)
     }
 
+    @Test("the network's name is read when the network changes, the signal on a timer")
+    func wifiReadsFollowChanges() {
+        func due(_ details: Bool, _ changed: Bool, _ since: TimeInterval?) -> Bool {
+            NetworkCollector.wifiIsDue(detailsEnabled: details, configurationWasRead: changed, sinceLastRead: since)
+        }
+        // Panel closed: hours can pass without a read, a change of network cannot.
+        #expect(!due(false, false, 3_600))
+        #expect(due(false, true, 1))
+        // Panel open: every ten seconds, whatever configd says.
+        #expect(!due(true, true, 5))
+        #expect(due(true, false, 10))
+        // Never read, or the link has just come back.
+        #expect(due(false, false, nil) && due(true, false, nil))
+    }
+
     @Test("capacity remains available while disk I/O is disabled or baselining")
     func diskCapacityDoesNotRequireIO() throws {
         let disk = DiskCollector()
