@@ -2,8 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>μStats: a lightweight system monitor for the Mac menu bar</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title data-it="μStats: un monitor di sistema leggero per la barra dei menu del Mac">μStats: a lightweight system monitor for the Mac menu bar</title>
 <meta name="description" content="CPU, memory, GPU, network, disk, battery and temperature in the Mac menu bar, with the app behind each high reading and tools to act on it. Free and open source.">
 <meta property="og:title" content="μStats">
 <meta property="og:description" content="A lightweight system monitor for the Mac menu bar. Free and open source.">
@@ -30,8 +30,10 @@
 </script>
 <style>
   :root {
-    --bg: #FAF8F3; --surface: #FFFFFF; --sand: #F7ECD9; --pale: #FEF9ED; --slate: #DCE2ED;
-    --deep: #5D524B; --on-deep: #F7ECD9; --on-deep-2: rgba(247,236,217,.72);
+    --bg: #FAF8F3; --surface: #FFFFFF; --sand: #F7ECD9; --slate: #DCE2ED;
+    --deep: #5D524B; --on-deep: #F7ECD9; --on-deep-2: rgba(247,236,217,.86);
+    --term: #191919; --on-term: #FAF8F3; --on-term-2: rgba(250,248,243,.62);
+    /* ink-3 is for glyphs only: text on a card needs ink-2. */
     --ink: #191919; --ink-2: rgba(25,25,25,.7); --ink-3: rgba(25,25,25,.5);
     --line: rgba(25,25,25,.08); --line-2: #B7B4AF; --tint: rgba(25,25,25,.06);
     --stage-a: #F7ECD9; --stage-b: #E6D2B8; --stage-glow: rgba(255,255,255,.75);
@@ -40,12 +42,17 @@
     --serif: "Segoe Serif", ui-serif, "New York", "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
     --sans: "Segoe Sans", -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
     --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-    --wrap: 1180px; --card: 28px;
+    /* Text sizes: 13, 14, 15, 16 and 20, then the headings. */
+    --t-caption: .8125rem; --t-small: .875rem; --t-ui: .9375rem; --t-title: 1.25rem;
+    --wrap: 1180px; --card: 28px; --header: 68px;
+    --head-gap: clamp(28px, 4vw, 52px); --panel-pad: clamp(24px, 4vw, 52px); --tile-pad: clamp(22px, 3vw, 36px);
+    --ease: cubic-bezier(.2, 0, 0, 1);
     color-scheme: light;
   }
   :root[data-theme="dark"] {
-    --bg: #141210; --surface: #1F1C19; --sand: #2B2520; --pale: #1B1815; --slate: #222A32;
-    --deep: #EFE6D6; --on-deep: #231E19; --on-deep-2: rgba(35,30,25,.72);
+    --bg: #141210; --surface: #1F1C19; --sand: #2B2520; --slate: #222A32;
+    --deep: #EFE6D6; --on-deep: #231E19; --on-deep-2: rgba(35,30,25,.78);
+    --term: #0D0C0B; --on-term: #F5F0E7; --on-term-2: rgba(245,240,231,.62);
     --ink: #F5F0E7; --ink-2: rgba(245,240,231,.72); --ink-3: rgba(245,240,231,.5);
     --line: rgba(245,240,231,.1); --line-2: #57504A; --tint: rgba(245,240,231,.08);
     --stage-a: #33291F; --stage-b: #1A1613; --stage-glow: rgba(255,214,170,.10);
@@ -54,20 +61,28 @@
     color-scheme: dark;
   }
   * { box-sizing: border-box; }
-  html { scroll-behavior: smooth; }
-  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 var(--sans); -webkit-font-smoothing: antialiased; transition: background-color .3s ease, color .3s ease; }
+  html { scroll-behavior: smooth; scroll-padding-top: calc(var(--header) + 32px); -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 1rem/1.5 var(--sans); }
   img { max-width: 100%; height: auto; display: block; }
-  a { color: inherit; }
+  a { color: inherit; text-underline-offset: .2em; }
   p { margin: 0; }
-  .wrap { max-width: var(--wrap); margin: 0 auto; padding-inline: max(20px, env(safe-area-inset-left)) max(20px, env(safe-area-inset-right)); }
+  p, li, dd { text-wrap: pretty; }
+  .wrap { max-width: var(--wrap); margin: 0 auto; padding-left: max(20px, env(safe-area-inset-left)); padding-right: max(20px, env(safe-area-inset-right)); }
   h1, h2, h3 { font-family: var(--serif); font-weight: 400; margin: 0; text-wrap: balance; }
-  h1 { font-size: clamp(3rem, 9.4vw, 7.2rem); line-height: .95; letter-spacing: -0.035em; }
-  h2 { font-size: clamp(1.9rem, 4.2vw, 3.75rem); line-height: 1.02; letter-spacing: -0.02em; }
-  h3 { font-size: clamp(1.5rem, 2.6vw, 2.25rem); line-height: 1.1; letter-spacing: -0.03em; }
-  .label { font-size: .875rem; line-height: 1.3; color: var(--ink-2); }
+  h1 { font-size: clamp(min(3rem, 14.4vw), 9.4vw, 7.2rem); line-height: .95; letter-spacing: -.035em; }
+  h2 { font-size: clamp(1.9rem, 4.2vw, 3.75rem); line-height: 1.06; letter-spacing: -.02em; max-width: 18ch; }
+  h3 { font-size: clamp(1.5rem, 2.6vw, 2.25rem); line-height: 1.12; letter-spacing: -.02em; }
+  .label { font-size: var(--t-small); line-height: 1.3; color: var(--ink-2); }
   .body { color: var(--ink-2); max-width: 46ch; }
+  .fine { font-size: var(--t-small); color: var(--ink-2); }
+  .head { display: grid; gap: 14px; }
+  .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   section { padding-block: clamp(48px, 8vw, 110px); }
+  section.joined { padding-top: 0; }
   :focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; border-radius: 8px; }
+  main:focus { outline: none; } /* the skip link lands here; it is not a control */
+  .pill.skip { position: fixed; left: 20px; top: -100px; z-index: 20; }
+  .pill.skip:focus { top: 12px; }
 
   /* The app, in the page's theme. */
   .for-dark { display: none; }
@@ -76,36 +91,76 @@
   .shot { display: block; }
   .shot img { border-radius: 15px; filter: drop-shadow(0 18px 34px var(--shadow)); }
 
-  /* Navigation */
-  header { position: sticky; top: 0; z-index: 5; background: color-mix(in srgb, var(--bg) 86%, transparent); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); }
-  .bar { display: flex; align-items: center; gap: 22px; height: 68px; }
-  .brand { display: flex; align-items: center; gap: 10px; font: 400 1.35rem var(--serif); letter-spacing: -0.02em; text-decoration: none; margin-right: auto; }
-  .brand img { width: 28px; height: 28px; }
-  nav { display: flex; gap: 26px; font-size: .94rem; }
-  nav a { text-decoration: none; color: var(--ink-2); }
-  nav a:hover { color: var(--ink); }
-  .pill { display: inline-flex; align-items: center; justify-content: center; gap: 9px; min-height: 44px; padding: 0 22px; border-radius: 50px; border: 0; background: var(--tint); color: var(--ink); font: 500 .95rem var(--sans); text-decoration: none; cursor: pointer; white-space: nowrap; transition: background-color .2s ease, transform .2s ease; }
-  .pill:hover { background: color-mix(in srgb, var(--ink) 12%, transparent); }
+  /* Buttons */
+  .pill { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 9px; min-height: 44px; padding: 0 22px; border-radius: 50px; border: 0; background: var(--tint); color: var(--ink); font: 500 var(--t-ui) var(--sans); text-decoration: none; cursor: pointer; white-space: nowrap; -webkit-tap-highlight-color: transparent; transition: background-color .15s ease-out, scale .15s ease-out; }
+  .pill:active, .theme:active { scale: .96; }
   .pill.solid { background: var(--ink); color: var(--bg); }
-  .pill.solid:hover { background: color-mix(in srgb, var(--ink) 86%, var(--bg)); }
-  .pill.small { min-height: 34px; padding: 0 14px; font-size: .82rem; }
-  .pill small { font-weight: 400; opacity: .7; font-size: .85em; }
-  .count { font: 500 .8rem var(--mono); opacity: .75; }
-  .theme { display: inline-flex; padding: 3px; gap: 2px; border-radius: 50px; background: var(--tint); border: 0; cursor: pointer; }
-  .theme span { width: 30px; height: 28px; border-radius: 50px; display: grid; place-items: center; color: var(--ink-3); transition: background-color .25s ease, color .25s ease; }
+  .pill.small { min-height: 34px; padding: 0 14px; font-size: var(--t-caption); }
+  .pill.small::after, .theme::after { content: ""; position: absolute; inset: -5px 0; } /* 44px to press */
+  .pill small:empty { display: none; }
+  .pill small { font: 400 var(--t-caption) var(--sans); opacity: .75; }
+  .count { font: 500 var(--t-caption) var(--mono); opacity: .75; }
+  @media (hover: hover) {
+    .pill:hover { background: color-mix(in srgb, var(--ink) 12%, transparent); }
+    .pill.solid:hover { background: color-mix(in srgb, var(--ink) 86%, var(--bg)); }
+  }
+
+  /* Navigation: a row, or a menu where the row does not fit. */
+  header { position: sticky; top: 0; z-index: 5; background: color-mix(in srgb, var(--bg) 86%, transparent); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); }
+  .bar { display: flex; align-items: center; gap: 14px; height: var(--header); }
+  .brand, .mark { font: 400 1.35rem var(--serif); letter-spacing: -.02em; }
+  .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; margin-right: auto; }
+  .brand img { width: 28px; height: 28px; flex: none; }
+  nav { position: static; inset: auto; width: auto; height: auto; margin: 0; padding: 0; border: 0; background: none; color: inherit; overflow: visible; font-size: var(--t-ui); }
+  nav a { display: block; padding: 10px 12px; text-decoration: none; color: var(--ink-2); }
+  .theme { position: relative; display: inline-flex; flex: none; padding: 3px; gap: 2px; border-radius: 50px; background: var(--tint); border: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; transition: scale .15s ease-out; }
+  .theme span { width: 30px; height: 28px; border-radius: 50px; display: grid; place-items: center; color: var(--ink-3); }
   .theme svg { width: 15px; height: 15px; }
   [data-theme="light"] .theme .sun, [data-theme="dark"] .theme .moon { background: var(--surface); color: var(--ink); box-shadow: 0 1px 3px var(--line); }
-  @media (max-width: 820px) { nav { display: none; } .bar .download { display: none; } }
+  @media (hover: hover) { nav a:hover, footer a:hover { color: var(--ink); } }
+  @media (min-width: 861px) { nav { display: flex; } .menu { display: none; } }
+  @media (max-width: 860px) {
+    .bar { gap: 10px; }
+    .bar .download { display: none; }
+    nav { position: fixed; inset: calc(var(--header) - 6px) max(20px, env(safe-area-inset-right)) auto auto; min-width: 210px; padding: 8px; border: 1px solid var(--line); border-radius: 20px; background: var(--surface); color: var(--ink); box-shadow: 0 18px 50px var(--shadow); font-size: 1rem; transform-origin: top right;
+          opacity: 0; transition: opacity .15s ease-out, scale .15s ease-out, display .15s allow-discrete, overlay .15s allow-discrete; }
+    nav a { padding: 11px 14px; border-radius: 12px; color: var(--ink); }
+    nav:popover-open { opacity: 1; transition-duration: .25s; }
+    @starting-style { nav:popover-open { opacity: 0; } }
+    @media (prefers-reduced-motion: no-preference) {
+      nav { scale: .97; }
+      nav:popover-open { scale: 1; }
+      @starting-style { nav:popover-open { scale: .97; } }
+    }
+    @media (hover: hover) { nav a:hover { background: var(--tint); } }
+    @supports not selector(:popover-open) { nav, .menu { display: none; } }
+  }
+  @media (max-width: 350px) { .brand span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
 
   /* Hero */
   .hero { padding-block: clamp(40px, 7vw, 92px) 0; text-align: center; }
   .hero-copy { display: grid; justify-items: center; gap: 26px; }
-  .status { display: inline-flex; align-items: center; gap: 9px; font-size: .875rem; color: var(--ink-2); background: var(--tint); border-radius: 50px; padding: 7px 15px; }
+  .status { display: inline-flex; align-items: center; gap: 9px; font-size: var(--t-small); color: var(--ink-2); background: var(--tint); border-radius: 50px; padding: 7px 15px; }
   .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--calm); flex: none; }
   .hero .body { max-width: 54ch; font-size: clamp(1rem, 1.6vw, 1.15rem); }
-  .actions { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
-  .brew { display: inline-flex; align-items: center; gap: 12px; max-width: 100%; font: .84rem var(--mono); color: var(--ink-2); border: 1px solid var(--line); border-radius: 50px; padding: 5px 5px 5px 18px; overflow-x: auto; white-space: nowrap; }
-  .fine { font-size: .84rem; color: var(--ink-3); }
+  .actions { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; }
+
+  /* The Homebrew command and its button. It breaks before the package name, never inside it. */
+  .command { display: inline-flex; align-items: center; justify-content: space-between; gap: 12px; max-width: 100%; border: 1px solid var(--line-2); border-radius: 23px; padding: 5px 5px 5px 18px; text-align: left; }
+  .command code { min-width: 0; padding: 0; background: none; font: var(--t-caption)/1.45 var(--mono); color: var(--ink-2); }
+  .command code span { display: inline-block; white-space: nowrap; }
+  .copy { flex: none; }
+  .swap { display: grid; place-items: center; }
+  .swap > * { grid-area: 1 / 1; transition: opacity .3s var(--ease), scale .3s var(--ease), filter .3s var(--ease), visibility .3s; }
+  .copy svg { width: 14px; height: 14px; }
+  .copy .done, .copy.copied .rest { opacity: 0; visibility: hidden; }
+  .copy.copied .done { opacity: 1; visibility: visible; }
+  @media (prefers-reduced-motion: no-preference) {
+    .copy svg.done, .copy.copied svg.rest { scale: .25; filter: blur(4px); }
+    .copy.copied svg.done { scale: 1; filter: blur(0); }
+  }
+
+  @media (max-width: 360px) { .command { flex-wrap: wrap; padding: 12px 12px 12px 18px; } .command code { flex-basis: 100%; } }
 
   /* The desk: a menu bar and three panels on it, drawn by the page so it follows the theme. */
   .stage { margin-top: clamp(34px, 5vw, 60px); border-radius: var(--card); overflow: hidden; position: relative; text-align: left;
@@ -113,106 +168,148 @@
   .menubar { display: flex; align-items: center; gap: 18px; height: 30px; padding: 0 14px; font: 500 13px var(--sans); color: var(--ink); background: var(--menubar); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
   .menubar b { font-weight: 700; }
   .menubar .apps { display: flex; gap: 18px; margin-right: auto; overflow: hidden; white-space: nowrap; }
-  .menubar .shot img { height: 22px; width: auto; border-radius: 5px; filter: none; }
+  .menubar .shot { flex: none; }
+  .menubar .shot img { border-radius: 5px; filter: none; }
   .menubar .clock { font-variant-numeric: tabular-nums; white-space: nowrap; }
   .windows { display: grid; grid-template-columns: repeat(2, minmax(0, 380px)); justify-content: center; align-items: start; gap: clamp(16px, 3vw, 36px); padding: clamp(18px, 3vw, 34px) clamp(14px, 3vw, 34px) 0; max-height: 620px; }
   .windows .col { display: grid; gap: clamp(14px, 2.4vw, 26px); }
-  @media (max-width: 640px) { .menubar .apps span:nth-child(n+3) { display: none; } .windows { max-height: 420px; } }
+  @media (max-width: 640px) {
+    .menubar { gap: 12px; }
+    .menubar .apps span, .menubar .date { display: none; }
+    .windows { grid-template-columns: minmax(0, 380px); max-height: 460px; }
+    .windows .col + .col { display: none; }
+  }
+  @media (max-width: 360px) { .menubar .clock { display: none; } }
+
+  /* A picture that fades out at an edge of its card. The room around it keeps its shadow and its corners. */
+  .view { --room: 68px; display: grid; justify-items: center; padding: 32px var(--room) 0; margin: -32px calc(-1 * var(--room)) 0; }
+  .view.fade, .view.tail { overflow: hidden; }
+  .view.fade { max-height: var(--tall); -webkit-mask-image: linear-gradient(#000 78%, transparent); mask-image: linear-gradient(#000 78%, transparent); }
+  .view.tail { align-content: end; height: 470px; padding-block: 0 70px; margin-block: 0 -70px; -webkit-mask-image: linear-gradient(transparent, #000 22%); mask-image: linear-gradient(transparent, #000 22%); }
 
   /* Stacked cards: one answer each. */
-  .stack { display: grid; gap: 14px; margin-top: clamp(28px, 4vw, 52px); }
-  .panel { border-radius: var(--card); padding: clamp(24px, 4vw, 52px); display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 380px); gap: clamp(24px, 5vw, 72px); align-items: center; overflow: hidden; background: var(--surface); }
+  .stack { display: grid; gap: 14px; margin-top: var(--head-gap); }
+  .panel { border-radius: var(--card); padding: var(--panel-pad); display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 380px); gap: clamp(24px, 5vw, 72px); align-items: center; overflow: hidden; background: var(--surface); }
   .panel.sand { background: var(--sand); }
   .panel.slate { background: var(--slate); }
   .panel.window { grid-template-columns: minmax(0, 1fr) minmax(0, 620px); }
-  .tools { margin: 0; display: grid; }
-  .tools div { padding: 13px 0; border-top: 1px solid var(--line); }
-  .tools div:first-child { border-top: 0; }
-  .tools dt { font: 400 1.25rem/1.2 var(--serif); letter-spacing: -0.02em; }
-  .tools dd { margin: 3px 0 0; color: var(--ink-2); font-size: .95rem; }
   .panel .text { display: grid; gap: 16px; align-content: center; }
-  .panel .view { max-height: 400px; align-self: end; margin-bottom: calc(-1 * clamp(24px, 4vw, 52px)); -webkit-mask-image: linear-gradient(#000 78%, transparent); mask-image: linear-gradient(#000 78%, transparent); }
-  .panel .view.tail { display: flex; align-items: flex-end; height: 400px; margin-bottom: 0; align-self: center; -webkit-mask-image: linear-gradient(transparent, #000 22%); mask-image: linear-gradient(transparent, #000 22%); }
+  .panel .view.fade { --tall: 432px; align-self: end; margin-bottom: calc(-1 * var(--panel-pad)); }
+  .tools { margin: 0; display: grid; grid-auto-rows: 1fr; align-self: stretch; } /* as tall as the picture beside it */
+  .tools div { display: grid; align-content: center; gap: 3px; padding: 13px 0; border-top: 1px solid var(--line); }
+  .tools div:first-child { border-top: 0; }
+  .tools dt { font: 400 var(--t-title)/1.2 var(--serif); letter-spacing: -.01em; }
+  .tools dd { margin: 0; color: var(--ink-2); font-size: var(--t-ui); }
   .q { display: inline-flex; align-items: center; gap: 9px; }
   .q i { width: 9px; height: 9px; border-radius: 50%; flex: none; }
-  .say { font: .82rem/1.45 var(--mono); color: var(--ink); background: color-mix(in srgb, var(--bg) 70%, transparent); border-radius: 14px; padding: 11px 15px; overflow-wrap: anywhere; justify-self: start; }
-  .say span { color: var(--ink-3); }
-  @media (max-width: 800px) { .panel, .panel.window { grid-template-columns: 1fr; } .panel .view { max-height: 300px; justify-self: center; } .panel .view.tail { height: 300px; } }
+  .say { display: flex; flex-wrap: wrap; column-gap: 1ch; font: var(--t-caption)/1.45 var(--mono); color: var(--ink); background: color-mix(in srgb, var(--bg) 70%, transparent); border-radius: 14px; padding: 11px 15px; justify-self: start; }
+  .say span { color: var(--ink-2); }
+  @media (max-width: 800px) {
+    .panel, .panel.window { grid-template-columns: minmax(0, 1fr); }
+    .panel .view.fade { --tall: 332px; }
+    .view.tail { height: 370px; }
+    .tools { grid-auto-rows: auto; }
+  }
 
   /* Tiles */
-  .tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-top: clamp(28px, 4vw, 52px); }
-  .tile { background: var(--surface); border-radius: var(--card); padding: clamp(22px, 3vw, 36px); display: grid; gap: 12px; align-content: start; overflow: hidden; min-width: 0; }
+  .tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-top: var(--head-gap); }
+  .tile { background: var(--surface); border-radius: var(--card); padding: var(--tile-pad); display: grid; gap: 12px; align-content: start; overflow: hidden; min-width: 0; }
   .tile.wide { grid-column: 1 / -1; }
   .tile.split { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; align-items: center; }
   .tile .text { display: grid; gap: 12px; }
-  .tile ul { margin: 0; padding-left: 1.1em; color: var(--ink-2); display: grid; gap: 6px; font-size: .95rem; }
-  .tile .view { margin-top: 14px; justify-self: center; max-height: 330px; margin-bottom: calc(-1 * clamp(22px, 3vw, 36px)); -webkit-mask-image: linear-gradient(#000 80%, transparent); mask-image: linear-gradient(#000 80%, transparent); }
-  .tile .view.whole { max-height: none; margin-bottom: 0; -webkit-mask-image: none; mask-image: none; }
-  .strips { display: grid; gap: 10px; margin-top: 14px; justify-items: start; }
-  .strips .shot img { height: 30px; width: auto; border-radius: 8px; filter: none; }
-  .term { margin-top: 14px; font: .78rem/1.6 var(--mono); background: var(--ink); color: var(--bg); border-radius: 16px; padding: 16px 18px; overflow-x: auto; white-space: pre; }
-  .term b { font-weight: 500; opacity: .55; }
-  @media (max-width: 800px) { .tiles, .tile.split { grid-template-columns: 1fr; } }
+  .tile ul { margin: 0; padding-left: 1.1em; color: var(--ink-2); display: grid; gap: 6px; font-size: var(--t-ui); }
+  .tile:has(> .view) { align-content: stretch; grid-template-rows: repeat(3, auto) 1fr; }
+  .tile > .view { align-self: center; margin-top: -18px; padding-bottom: 40px; margin-bottom: -40px; }
+  .tile > .view.fade { --tall: 627px; align-self: start; padding-bottom: 0; margin-bottom: calc(-1 * var(--tile-pad)); }
+  .strips { display: grid; gap: 10px; justify-items: start; }
+  .strips .shot img { border-radius: 8px; filter: none; }
+  .term { display: grid; grid-template-columns: max-content minmax(0, 1fr); column-gap: 1ch; font: var(--t-caption)/1.6 var(--mono); background: var(--term); color: var(--on-term); border-radius: 16px; padding: 16px 18px; white-space: pre-wrap; }
+  .term b { grid-column: 1 / -1; font-weight: 400; color: var(--on-term-2); }
+  @media (max-width: 800px) { .tiles, .tile.split { grid-template-columns: minmax(0, 1fr); } }
 
-  /* Statement and facts */
-  .statement { text-align: center; }
-  .statement h2 { max-width: 20ch; margin-inline: auto; font-size: clamp(1.8rem, 3.4vw, 2.6rem); line-height: 1.15; }
-  .facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-top: clamp(28px, 4vw, 52px); text-align: left; }
+  /* Facts */
+  .facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-top: var(--head-gap); }
   .fact { background: var(--surface); border-radius: 20px; padding: 22px 24px; display: grid; gap: 8px; align-content: start; }
-  .fact p { font-size: .95rem; }
-  @media (max-width: 800px) { .facts { grid-template-columns: 1fr; } }
+  .fact p:not(.label) { font-size: var(--t-ui); }
+  @media (max-width: 800px) { .facts { grid-template-columns: minmax(0, 1fr); } }
 
   /* Install */
   .steps { counter-reset: step; display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
-  .steps li { counter-increment: step; display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 12px; color: var(--ink-2); font-size: .95rem; }
-  .steps li::before { content: counter(step); font: 500 .78rem var(--mono); color: var(--ink); width: 26px; height: 26px; border-radius: 50%; background: var(--tint); display: grid; place-items: center; }
-  code { font: .86em var(--mono); background: var(--tint); border-radius: 6px; padding: 1px 6px; }
-  pre { margin: 6px 0 0; font: .84rem var(--mono); background: var(--tint); border-radius: 14px; padding: 13px 16px; overflow-x: auto; }
+  .steps li { counter-increment: step; display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 12px; color: var(--ink-2); font-size: var(--t-ui); }
+  .steps li::before { content: counter(step); font: 500 var(--t-caption) var(--mono); color: var(--ink); width: 26px; height: 26px; border-radius: 50%; background: var(--tint); display: grid; place-items: center; }
+  .steps a { color: var(--ink); }
+  code { font: .875em var(--mono); background: var(--tint); border-radius: 6px; padding: 1px 6px; }
+  .tile .command { margin-top: 6px; justify-self: start; }
 
   /* FAQ */
-  .faq { max-width: 820px; margin: clamp(24px, 4vw, 44px) auto 0; }
-  details { border-top: 1px solid var(--line-2); padding: 20px 0; }
+  #questions .wrap { display: grid; gap: clamp(24px, 4vw, 44px); }
+  @media (min-width: 1000px) { #questions .wrap { grid-template-columns: minmax(0, 1fr) minmax(0, 740px); align-items: start; } }
+  details { border-top: 1px solid var(--line-2); }
   details:last-child { border-bottom: 1px solid var(--line-2); }
-  summary { cursor: pointer; font: 400 1.3rem/1.2 var(--serif); letter-spacing: -0.02em; list-style: none; display: flex; justify-content: space-between; gap: 16px; }
+  summary { cursor: pointer; padding: 20px 0; font: 400 var(--t-title)/1.2 var(--serif); letter-spacing: -.01em; list-style: none; display: flex; justify-content: space-between; align-items: center; gap: 16px; }
   summary::-webkit-details-marker { display: none; }
-  summary::after { content: "+"; font: 300 1.4rem var(--sans); color: var(--ink-3); }
-  details[open] summary::after { content: "−"; }
-  details p { color: var(--ink-2); margin-top: 12px; max-width: 64ch; }
+  /* A plus that loses its upright when the answer is open. */
+  summary::after { content: ""; flex: none; width: 14px; height: 14px; margin-right: 4px; color: var(--ink-2); background: linear-gradient(currentColor, currentColor) center / 100% 1.5px no-repeat, linear-gradient(currentColor, currentColor) center / 1.5px 100% no-repeat; }
+  details[open] summary::after { background-size: 100% 1.5px, 1.5px 0; }
+  details p { color: var(--ink-2); padding-bottom: 22px; max-width: 58ch; }
+  @media (prefers-reduced-motion: no-preference) {
+    summary::after { transition: background-size .25s var(--ease); }
+    @supports (interpolate-size: allow-keywords) {
+      details { interpolate-size: allow-keywords; }
+      details::details-content { height: 0; opacity: 0; overflow: clip; transition: height .15s ease-out, opacity .15s ease-out, content-visibility .15s allow-discrete; }
+      details[open]::details-content { height: auto; opacity: 1; transition-duration: .25s; }
+    }
+  }
 
   /* Support */
   .support { background: var(--deep); color: var(--on-deep); border-radius: var(--card); padding: clamp(36px, 7vw, 96px) clamp(24px, 5vw, 72px); text-align: center; display: grid; gap: 22px; justify-items: center; }
   .support .body { color: var(--on-deep-2); max-width: 52ch; }
   .support .label { color: var(--on-deep-2); }
-  .support .pill { background: color-mix(in srgb, var(--on-deep) 16%, transparent); color: var(--on-deep); }
+  .support .pill { background: color-mix(in srgb, var(--on-deep) 12%, transparent); color: var(--on-deep); }
   .support .pill.solid { background: var(--on-deep); color: var(--deep); }
+  .support :focus-visible { outline-color: var(--on-deep); }
 
-  footer { padding-block: 34px 44px; color: var(--ink-3); font-size: .86rem; }
-  footer .wrap { display: flex; flex-wrap: wrap; gap: 8px 24px; align-items: center; }
-  footer a { color: var(--ink-2); text-decoration: none; } footer a:hover { color: var(--ink); }
-  footer .mark { font: 400 1.1rem var(--serif); color: var(--ink); margin-right: auto; }
+  footer { padding-block: 34px 44px; color: var(--ink-2); font-size: var(--t-small); }
+  footer .wrap { display: flex; flex-wrap: wrap; gap: 0 24px; align-items: center; }
+  footer a { padding-block: 10px; text-decoration: none; }
+  .mark { color: var(--ink); margin-right: auto; }
+  @media (max-width: 520px) { .mark { flex-basis: 100%; padding-bottom: 6px; } }
 
-  .toast { position: fixed; left: 50%; bottom: 22px; transform: translate(-50%, 150%); transition: transform .35s ease; background: var(--ink); color: var(--bg); border-radius: 24px; padding: 14px 16px 14px 22px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; box-shadow: 0 18px 50px var(--shadow); width: min(600px, calc(100vw - 32px)); z-index: 10; font-size: .94rem; }
-  .toast.on { transform: translate(-50%, 0); }
+  .toast { position: fixed; left: 50%; bottom: max(22px, env(safe-area-inset-bottom)); translate: -50% 0; background: var(--ink); color: var(--bg); border-radius: 24px; padding: 14px 16px 14px 22px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; box-shadow: 0 18px 50px var(--shadow); width: min(600px, calc(100% - 32px)); z-index: 10; font-size: var(--t-ui);
+           opacity: 0; visibility: hidden; transition: opacity .15s ease-out, translate .15s ease-out, visibility .15s; }
+  .toast.on { opacity: 1; visibility: visible; translate: -50% 0; transition-duration: .35s; transition-timing-function: var(--ease); }
   .toast p { flex: 1 1 240px; }
   .toast .pill { background: color-mix(in srgb, var(--bg) 18%, transparent); color: var(--bg); }
   .toast .pill.solid { background: var(--bg); color: var(--ink); }
+  .toast :focus-visible { outline-color: var(--bg); }
+  @media (prefers-reduced-motion: no-preference) { .toast:not(.on) { translate: -50% 32px; } }
+
+  @media (hover: hover) {
+    .support .pill:hover { background: color-mix(in srgb, var(--on-deep) 20%, transparent); }
+    .support .pill.solid:hover { background: color-mix(in srgb, var(--on-deep) 88%, var(--deep)); }
+    .toast .pill:hover { background: color-mix(in srgb, var(--bg) 28%, transparent); }
+    .toast .pill.solid:hover { background: color-mix(in srgb, var(--bg) 88%, var(--ink)); }
+  }
 
   /* The README picture: only the desk. */
-  .shot-mode header, .shot-mode .hero-copy, .shot-mode main > section:not(.hero), .shot-mode footer, .shot-mode .toast { display: none; }
-  html.shot header, html.shot .hero-copy, html.shot main > section:not(.hero), html.shot footer, html.shot .toast { display: none; }
+  html.shot header, html.shot .skip, html.shot .hero-copy, html.shot main > section:not(.hero), html.shot footer, html.shot .toast { display: none; }
   html.shot .hero { padding: 0; } html.shot .wrap { max-width: none; padding: 0; } html.shot .stage { margin: 0; border-radius: 0; }
   html.shot .windows { max-height: 700px; }
 
-  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } * { transition: none !important; } }
+  /* The theme changes in one step: every color fading at its own pace smears. */
+  .still *, .still *::before, .still *::after { transition: none !important; }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } *, *::before, *::after { transition: none !important; } }
   [hidden] { display: none !important; }
 </style>
 </head>
 <body>
+<a class="skip pill solid" href="#top" data-it="Vai al contenuto">Skip to content</a>
 
 <header>
   <div class="wrap bar">
-    <a class="brand" href="#top"><img src="assets/icon.png" alt="">μStats</a>
-    <nav aria-label="Sections">
+    <a class="brand" href="#top"><img src="assets/icon.png" alt=""><span>μStats</span></a>
+    <button class="pill small menu" type="button" popovertarget="sections">Menu</button>
+    <nav id="sections" popover aria-label="Sections" data-it-label="Sezioni">
       <a href="#answers" data-it="Cosa fa">What it does</a>
       <a href="#views" data-it="Viste">Views</a>
       <a href="#tools" data-it="Strumenti">Tools</a>
@@ -220,101 +317,107 @@
       <a href="#faq" data-it="Domande">FAQ</a>
       <a href="https://github.com/Danesed/muStats">GitHub</a>
     </nav>
-    <button class="theme" id="theme" type="button" aria-label="Switch between light and dark" data-it-label="Passa da chiaro a scuro">
-      <span class="sun"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></span>
-      <span class="moon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg></span>
+    <button class="theme" id="theme" type="button" aria-label="Switch to the dark theme">
+      <span class="sun"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></span>
+      <span class="moon"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg></span>
     </button>
-    <button class="pill small" id="lang" type="button" aria-label="Language">IT</button>
+    <button class="pill small" id="lang" type="button">IT</button>
     <a class="pill small solid download" href="https://github.com/Danesed/muStats/releases/latest/download/muStats.dmg" data-it="Scarica">Download</a>
   </div>
 </header>
 
-<main id="top">
+<main id="top" tabindex="-1">
 <section class="hero">
   <div class="wrap">
     <div class="hero-copy">
       <span class="status"><i class="dot"></i><span data-it="Tutto nella norma">Everything looks normal</span></span>
-      <h1 data-it="Il tuo Mac,<br>in un colpo d'occhio">Your Mac,<br>in one glance</h1>
+      <h1 data-it="Il tuo Mac,<br>in un colpo d’occhio">Your Mac,<br>in one glance</h1>
       <p class="body" data-it="Un monitor di sistema leggero per la barra dei menu. Dice quale app causa un valore alto e ha gli strumenti per intervenire.">A lightweight system monitor for the menu bar. It names the app behind a high reading, and has tools to act on it.</p>
       <div class="actions">
         <a class="pill solid" href="https://github.com/Danesed/muStats/releases/latest/download/muStats.dmg"><span data-it="Scarica per macOS">Download for macOS</span> <small id="version"></small></a>
         <a class="pill" href="https://github.com/Danesed/muStats" rel="noopener">★ <span data-it="Metti una stella su GitHub">Star on GitHub</span> <span class="count" id="stars" hidden></span></a>
       </div>
-      <div class="brew"><span id="brewcmd">brew install --cask danesed/tap/mustats</span><button class="pill small" type="button" data-copy="brewcmd" data-it="Copia">Copy</button></div>
-      <p class="fine" data-it="Gratis e open source (MIT). macOS 14 o successivo, Apple silicon e Intel.">Free and open source (MIT). macOS 14 or later, Apple silicon and Intel.</p>
+      <div class="command"><code><span>brew install --cask</span> <span>danesed/tap/mustats</span></code><button class="pill small copy" type="button"><span class="swap" aria-hidden="true"><svg class="rest" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><rect x="5.5" y="5.5" width="8" height="8" rx="2"/><path d="M10.5 5.5V4.5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v4a2 2 0 0 0 2 2h1"/></svg><svg class="done" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5l3.2 3.2L13 5"/></svg></span><span data-it="Copia">Copy</span></button></div>
+      <p class="fine" data-it="Gratis e open source (MIT). macOS&nbsp;14 o successivo, Apple silicon e Intel.">Free and open source (MIT). macOS&nbsp;14 or later, Apple silicon and Intel.</p>
     </div>
     <div class="stage" id="stage">
       <div class="menubar" aria-hidden="true">
         <div class="apps"><b>Finder</b><span>File</span><span>Edit</span><span>View</span><span>Go</span><span>Window</span><span>Help</span></div>
-        <span class="shot"><img class="for-light" loading="lazy" src="shots/light/menubar-rings.png" width="194" alt="" data-it-alt=""><img class="for-dark" loading="lazy" src="shots/dark/menubar-rings.png" width="194" alt="" data-it-alt=""></span>
-        <span class="clock">Tue 22 Dec&nbsp; 9:41</span>
+        <span class="shot"><img class="for-light" loading="lazy" src="shots/light/menubar-rings.png" width="194" height="22" alt="" data-it-alt=""><img class="for-dark" loading="lazy" src="shots/dark/menubar-rings.png" width="194" height="22" alt="" data-it-alt=""></span>
+        <span class="clock"><span class="date">Tue 22 Dec&nbsp;</span> 9:41</span>
       </div>
       <div class="windows">
-        <div class="col"><span class="shot"><img class="for-light" loading="lazy" src="shots/light/panel-chip.png" width="380" alt="Chip view: the die with its cores and GPU, and the memory modules beside it" data-it-alt="Vista Chip: il die con core e GPU, e i moduli di memoria accanto"><img class="for-dark" loading="lazy" src="shots/dark/panel-chip.png" width="380" alt="Chip view: the die with its cores and GPU, and the memory modules beside it" data-it-alt="Vista Chip: il die con core e GPU, e i moduli di memoria accanto"></span> <span class="shot"><img class="for-light" loading="lazy" src="shots/light/panel-tools.png" width="380" alt="Tools: a card for each tool, with Keep Awake on and the fans at 40%" data-it-alt="Strumenti: una scheda per ogni strumento, con Mac sveglio acceso e le ventole al 40%"><img class="for-dark" loading="lazy" src="shots/dark/panel-tools.png" width="380" alt="Tools: a card for each tool, with Keep Awake on and the fans at 40%" data-it-alt="Strumenti: una scheda per ogni strumento, con Mac sveglio acceso e le ventole al 40%"></span></div>
-        <div class="col"><span class="shot"><img class="for-light" loading="lazy" src="shots/light/panel-cpu.png" width="380" alt="The panel with the CPU module open: cores, apps and history" data-it-alt="Il pannello con il modulo CPU aperto: core, app e storia"><img class="for-dark" loading="lazy" src="shots/dark/panel-cpu.png" width="380" alt="The panel with the CPU module open: cores, apps and history" data-it-alt="Il pannello con il modulo CPU aperto: core, app e storia"></span></div>
+        <div class="col"><span class="shot"><img class="for-light" loading="lazy" src="shots/light/panel-chip.png" width="380" height="343" alt="Chip view: the die with its cores and GPU, and the memory modules beside it" data-it-alt="Vista Chip: il die con core e GPU, e i moduli di memoria accanto"><img class="for-dark" loading="lazy" src="shots/dark/panel-chip.png" width="380" height="343" alt="Chip view: the die with its cores and GPU, and the memory modules beside it" data-it-alt="Vista Chip: il die con core e GPU, e i moduli di memoria accanto"></span> <span class="shot"><img class="for-light" loading="lazy" src="shots/light/panel-tools.png" width="380" height="930" alt="Tools: a card for each tool, with Keep Awake on and the fans at 40%" data-it-alt="Strumenti: una scheda per ogni strumento, con Mac sveglio acceso e le ventole al 40%"><img class="for-dark" loading="lazy" src="shots/dark/panel-tools.png" width="380" height="930" alt="Tools: a card for each tool, with Keep Awake on and the fans at 40%" data-it-alt="Strumenti: una scheda per ogni strumento, con Mac sveglio acceso e le ventole al 40%"></span></div>
+        <div class="col"><span class="shot"><img class="for-light" loading="lazy" src="shots/light/panel-cpu.png" width="380" height="636" alt="The panel with the CPU module open: cores, apps and history" data-it-alt="Il pannello con il modulo CPU aperto: core, app e storia"><img class="for-dark" loading="lazy" src="shots/dark/panel-cpu.png" width="380" height="636" alt="The panel with the CPU module open: cores, apps and history" data-it-alt="Il pannello con il modulo CPU aperto: core, app e storia"></span></div>
       </div>
     </div>
   </div>
 </section>
 
-<section id="answers">
+<section>
   <div class="wrap">
-    <p class="label" data-it="Il pannello">The panel</p>
-    <h2 style="max-width:18ch; margin-top:14px" data-it="Vedi cosa è alto, e quale app lo causa.">See what is high, and which app causes it.</h2>
+    <div class="head" id="answers">
+      <p class="label" data-it="Il pannello">The panel</p>
+      <h2 data-it="Vedi cosa è alto, e quale app lo causa.">See what is high, and which app causes it.</h2>
+    </div>
     <div class="stack">
       <article class="panel">
         <div class="text">
           <p class="label q"><i style="background:var(--calm)"></i><span data-it="Riga di stato">Status line</span></p>
           <h3 data-it="Va tutto bene?">Is all well?</h3>
           <p class="body" data-it="La prima riga del pannello lo dice a parole. Quando tutto è calmo, dice cosa è successo mentre il pannello era chiuso.">The first line of the panel says it in words. When all is calm, it says what happened while the panel was closed.</p>
-          <p class="say"><b data-it="Picco CPU 85%">CPU peaked at 85%</b> <span data-it="alle 20:31">at 20:31</span> &nbsp;swift-frontend</p>
+          <p class="say"><b data-it="Picco CPU 85%">CPU peaked at 85%</b> <span data-it="alle 20:31">at 20:31</span> swift-frontend</p>
         </div>
-        <span class="shot view"><img class="for-light" loading="lazy" src="shots/light/panel-recap.png" width="380" alt="The panel when calm: the status line says what happened while it was closed" data-it-alt="Il pannello a riposo: la riga di stato dice cosa è successo mentre era chiuso"><img class="for-dark" loading="lazy" src="shots/dark/panel-recap.png" width="380" alt="The panel when calm: the status line says what happened while it was closed" data-it-alt="Il pannello a riposo: la riga di stato dice cosa è successo mentre era chiuso"></span>
+        <span class="shot view fade"><img class="for-light" loading="lazy" src="shots/light/panel-recap.png" width="380" height="365" alt="The panel when calm: the status line says what happened while it was closed" data-it-alt="Il pannello a riposo: la riga di stato dice cosa è successo mentre era chiuso"><img class="for-dark" loading="lazy" src="shots/dark/panel-recap.png" width="380" height="365" alt="The panel when calm: the status line says what happened while it was closed" data-it-alt="Il pannello a riposo: la riga di stato dice cosa è successo mentre era chiuso"></span>
       </article>
       <article class="panel sand">
         <div class="text">
           <p class="label q"><i style="background:var(--alert)"></i><span data-it="App, non processi">Apps, not processes</span></p>
           <h3 data-it="Quale app è?">Which app is it?</h3>
           <p class="body" data-it="Una riga per app, con tutti i suoi processi sommati. La lettera dopo il nome dice su quali core lavora: prestazioni o efficienza.">One row per app, with all its processes added up. The letter after the name shows which cores it runs on: performance or efficiency.</p>
-          <p class="say"><b>Google Chrome</b> <span>×41</span> &nbsp;99% &nbsp;8.2 GB &nbsp;4.5 W</p>
+          <p class="say"><b>Google Chrome</b> <span>×41</span> 99%&nbsp; 8.2&nbsp;GB&nbsp; 4.5&nbsp;W</p>
         </div>
-        <span class="shot view tail"><img class="for-light" loading="lazy" src="shots/light/panel-apps.png" width="380" alt="Top Processes: one row per app with CPU, memory and energy" data-it-alt="Processi principali: una riga per app con CPU, memoria ed energia"><img class="for-dark" loading="lazy" src="shots/dark/panel-apps.png" width="380" alt="Top Processes: one row per app with CPU, memory and energy" data-it-alt="Processi principali: una riga per app con CPU, memoria ed energia"></span>
+        <span class="shot view tail"><img class="for-light" loading="lazy" src="shots/light/panel-apps.png" width="380" height="521" alt="Top Processes: one row per app with CPU, memory and energy" data-it-alt="Processi principali: una riga per app con CPU, memoria ed energia"><img class="for-dark" loading="lazy" src="shots/dark/panel-apps.png" width="380" height="521" alt="Top Processes: one row per app with CPU, memory and energy" data-it-alt="Processi principali: una riga per app con CPU, memoria ed energia"></span>
       </article>
       <article class="panel slate">
         <div class="text">
-          <p class="label q"><i style="background:var(--notice)"></i><span data-it="L'abituale di questo Mac">This Mac's usual</span></p>
+          <p class="label q"><i style="background:var(--notice)"></i><span data-it="L’abituale di questo Mac">This Mac’s usual</span></p>
           <h3 data-it="È normale per questo Mac?">Is it normal for this Mac?</h3>
           <p class="body" data-it="μStats confronta ogni valore con la stessa ora degli ultimi 30 giorni. I grafici mostrano la fascia abituale.">μStats compares each reading with the same hour of the last 30 days. The charts draw the usual range.</p>
           <p class="say"><b data-it="Pressione memoria 88%">Memory pressure 88%</b> <span data-it="di solito 23%">usually 23%</span></p>
         </div>
-        <span class="shot view"><img class="for-light" loading="lazy" src="shots/light/panel-alert.png" width="380" alt="The panel under load, with the usual value and the app behind the reading" data-it-alt="Il pannello sotto carico, con il valore abituale e l'app responsabile"><img class="for-dark" loading="lazy" src="shots/dark/panel-alert.png" width="380" alt="The panel under load, with the usual value and the app behind the reading" data-it-alt="Il pannello sotto carico, con il valore abituale e l'app responsabile"></span>
+        <span class="shot view fade"><img class="for-light" loading="lazy" src="shots/light/panel-alert.png" width="380" height="678" alt="The panel under load, with the usual value and the app behind the reading" data-it-alt="Il pannello sotto carico, con il valore abituale e l’app responsabile"><img class="for-dark" loading="lazy" src="shots/dark/panel-alert.png" width="380" height="678" alt="The panel under load, with the usual value and the app behind the reading" data-it-alt="Il pannello sotto carico, con il valore abituale e l’app responsabile"></span>
       </article>
     </div>
   </div>
 </section>
 
-<section id="views">
+<section>
   <div class="wrap">
-    <p class="label" data-it="Le viste">The views</p>
-    <h2 style="max-width:18ch; margin-top:14px" data-it="Mostra ciò che ti serve, nascondi il resto.">Show what you need, hide the rest.</h2>
+    <div class="head" id="views">
+      <p class="label" data-it="Le viste">The views</p>
+      <h2 data-it="Mostra ciò che ti serve, nascondi il resto.">Show what you need, hide the rest.</h2>
+    </div>
     <div class="tiles">
-      <article class="tile wide">
+      <article class="tile wide split">
+        <div class="text">
         <p class="label" data-it="Barra dei menu">Menu bar</p>
         <h3 data-it="17 metriche, nello stile che preferisci">17 metrics, in the style you prefer</h3>
         <p class="body" data-it="Anelli, barre, testo, grafici e indicatori, in un elemento o in più elementi, con i tuoi colori. Una piccola pill mostra ogni strumento acceso.">Rings, bars, text, graphs and indicators, in one item or several, in your colours. A small pill shows each tool that is on.</p>
-        <div class="strips"><span class="shot"><img class="for-light" loading="lazy" src="shots/light/menubar-base.png" width="162" alt="CPU, memory and disk bars, temperature and network" data-it-alt="Barre di CPU, memoria e disco, temperatura e rete"><img class="for-dark" loading="lazy" src="shots/dark/menubar-base.png" width="162" alt="CPU, memory and disk bars, temperature and network" data-it-alt="Barre di CPU, memoria e disco, temperatura e rete"></span> <span class="shot"><img class="for-light" loading="lazy" src="shots/light/menubar-rings.png" width="194" alt="Rings next to temperature and network" data-it-alt="Anelli accanto a temperatura e rete"><img class="for-dark" loading="lazy" src="shots/dark/menubar-rings.png" width="194" alt="Rings next to temperature and network" data-it-alt="Anelli accanto a temperatura e rete"></span> <span class="shot"><img class="for-light" loading="lazy" src="shots/light/menubar-graphs.png" width="268" alt="Graphs, mini graphs and status dots" data-it-alt="Grafici, mini grafici e indicatori di stato"><img class="for-dark" loading="lazy" src="shots/dark/menubar-graphs.png" width="268" alt="Graphs, mini graphs and status dots" data-it-alt="Grafici, mini grafici e indicatori di stato"></span> <span class="shot"><img class="for-light" loading="lazy" src="shots/light/menubar-icons.png" width="347" alt="Icons with text and the battery indicator" data-it-alt="Icone con testo e indicatore della batteria"><img class="for-dark" loading="lazy" src="shots/dark/menubar-icons.png" width="347" alt="Icons with text and the battery indicator" data-it-alt="Icone con testo e indicatore della batteria"></span> <span class="shot"><img class="for-light" loading="lazy" src="shots/light/menubar-tools.png" width="274" alt="The pills of the tools that are on: keep awake with the lid closed, 2h 59 left, and the fans at 40%" data-it-alt="Le pill degli strumenti attivi: Mac sveglio con il coperchio chiuso, 2h 59 rimaste, e ventole al 40%"><img class="for-dark" loading="lazy" src="shots/dark/menubar-tools.png" width="274" alt="The pills of the tools that are on: keep awake with the lid closed, 2h 59 left, and the fans at 40%" data-it-alt="Le pill degli strumenti attivi: Mac sveglio con il coperchio chiuso, 2h 59 rimaste, e ventole al 40%"></span></div>
+        </div>
+        <div class="strips"><span class="shot"><img class="for-light" loading="lazy" src="shots/light/menubar-base.png" width="221" height="30" alt="CPU, memory and disk bars, temperature and network" data-it-alt="Barre di CPU, memoria e disco, temperatura e rete"><img class="for-dark" loading="lazy" src="shots/dark/menubar-base.png" width="221" height="30" alt="CPU, memory and disk bars, temperature and network" data-it-alt="Barre di CPU, memoria e disco, temperatura e rete"></span> <span class="shot"><img class="for-light" loading="lazy" src="shots/light/menubar-rings.png" width="265" height="30" alt="Rings next to temperature and network" data-it-alt="Anelli accanto a temperatura e rete"><img class="for-dark" loading="lazy" src="shots/dark/menubar-rings.png" width="265" height="30" alt="Rings next to temperature and network" data-it-alt="Anelli accanto a temperatura e rete"></span> <span class="shot"><img class="for-light" loading="lazy" src="shots/light/menubar-graphs.png" width="365" height="30" alt="Graphs, mini graphs and status dots" data-it-alt="Grafici, mini grafici e indicatori di stato"><img class="for-dark" loading="lazy" src="shots/dark/menubar-graphs.png" width="365" height="30" alt="Graphs, mini graphs and status dots" data-it-alt="Grafici, mini grafici e indicatori di stato"></span> <span class="shot"><img class="for-light" loading="lazy" src="shots/light/menubar-icons.png" width="473" height="30" alt="Icons with text and the battery indicator" data-it-alt="Icone con testo e indicatore della batteria"><img class="for-dark" loading="lazy" src="shots/dark/menubar-icons.png" width="473" height="30" alt="Icons with text and the battery indicator" data-it-alt="Icone con testo e indicatore della batteria"></span> <span class="shot"><img class="for-light" loading="lazy" src="shots/light/menubar-tools.png" width="374" height="30" alt="The pills of the tools that are on: keep awake with the lid closed, 2h 59 left, and the fans at 40%" data-it-alt="Le pill degli strumenti attivi: Mac sveglio con il coperchio chiuso, 2h 59 rimaste, e ventole al 40%"><img class="for-dark" loading="lazy" src="shots/dark/menubar-tools.png" width="374" height="30" alt="The pills of the tools that are on: keep awake with the lid closed, 2h 59 left, and the fans at 40%" data-it-alt="Le pill degli strumenti attivi: Mac sveglio con il coperchio chiuso, 2h 59 rimaste, e ventole al 40%"></span></div>
       </article>
       <article class="tile">
         <p class="label">Chip</p>
         <h3 data-it="Il tuo processore, acceso dal carico reale">Your processor, lit by its real load</h3>
         <p class="body" data-it="Ogni chip da M1 a M6 ha il suo disegno, con i suoi core, la GPU e la memoria.">Each chip from M1 to M6 has its own drawing, with its cores, GPU and memory.</p>
-        <span class="shot view whole"><img class="for-light" loading="lazy" src="shots/light/panel-chip-load.png" width="380" alt="Chip view under load: every core lit, memory modules almost full" data-it-alt="Vista Chip sotto carico: tutti i core accesi, moduli di memoria quasi pieni"><img class="for-dark" loading="lazy" src="shots/dark/panel-chip-load.png" width="380" alt="Chip view under load: every core lit, memory modules almost full" data-it-alt="Vista Chip sotto carico: tutti i core accesi, moduli di memoria quasi pieni"></span>
+        <span class="shot view"><img class="for-light" loading="lazy" src="shots/light/panel-chip-load.png" width="380" height="343" alt="Chip view under load: every core lit, memory modules almost full" data-it-alt="Vista Chip sotto carico: tutti i core accesi, moduli di memoria quasi pieni"><img class="for-dark" loading="lazy" src="shots/dark/panel-chip-load.png" width="380" height="343" alt="Chip view under load: every core lit, memory modules almost full" data-it-alt="Vista Chip sotto carico: tutti i core accesi, moduli di memoria quasi pieni"></span>
       </article>
       <article class="tile">
         <p class="label" data-it="Oggi">Today</p>
         <h3 data-it="Le ultime 24 ore, con i momenti notevoli">The last 24 hours, with the notable moments</h3>
-        <p class="body" data-it="Trascina sul grafico per vedere quel minuto e l'app in cima.">Drag across the chart to see that minute and the app on top.</p>
-        <span class="shot view whole"><img class="for-light" loading="lazy" src="shots/light/panel-today.png" width="380" alt="Today view: CPU over the last 24 hours with one event marked" data-it-alt="Vista Oggi: CPU nelle ultime 24 ore con un evento segnato"><img class="for-dark" loading="lazy" src="shots/dark/panel-today.png" width="380" alt="Today view: CPU over the last 24 hours with one event marked" data-it-alt="Vista Oggi: CPU nelle ultime 24 ore con un evento segnato"></span>
+        <p class="body" data-it="Trascina sul grafico per vedere quel minuto e l’app in cima.">Drag across the chart to see that minute and the app on top.</p>
+        <span class="shot view"><img class="for-light" loading="lazy" src="shots/light/panel-today.png" width="380" height="263" alt="Today view: CPU over the last 24 hours with one event marked" data-it-alt="Vista Oggi: CPU nelle ultime 24 ore con un evento segnato"><img class="for-dark" loading="lazy" src="shots/dark/panel-today.png" width="380" height="263" alt="Today view: CPU over the last 24 hours with one event marked" data-it-alt="Vista Oggi: CPU nelle ultime 24 ore con un evento segnato"></span>
       </article>
       <article class="tile">
         <p class="label" data-it="Pannello">Panel</p>
@@ -325,17 +428,17 @@
           <li data-it="Storia da 5 minuti a 30 giorni.">History from 5 minutes to 30 days.</li>
           <li data-it="Previsione: tra quanti giorni il disco sarà pieno.">Forecast: how many days until the disk is full.</li>
         </ul>
-        <span class="shot view whole"><img class="for-light" loading="lazy" src="shots/light/panel-network.png" width="380" alt="The panel with Network open: the apps that use it, the addresses and the last hour" data-it-alt="Il pannello con Rete aperta: le app che la usano, gli indirizzi e l'ultima ora"><img class="for-dark" loading="lazy" src="shots/dark/panel-network.png" width="380" alt="The panel with Network open: the apps that use it, the addresses and the last hour" data-it-alt="Il pannello con Rete aperta: le app che la usano, gli indirizzi e l'ultima ora"></span>
+        <span class="shot view fade"><img class="for-light" loading="lazy" src="shots/light/panel-network.png" width="380" height="797" alt="The panel with Network open: the apps that use it and the addresses" data-it-alt="Il pannello con Rete aperta: le app che la usano e gli indirizzi"><img class="for-dark" loading="lazy" src="shots/dark/panel-network.png" width="380" height="797" alt="The panel with Network open: the apps that use it and the addresses" data-it-alt="Il pannello con Rete aperta: le app che la usano e gli indirizzi"></span>
       </article>
       <article class="tile">
         <p class="label" data-it="Processi">Processes</p>
         <h3 data-it="Chiudila, o alleggeriscila">Quit it, or make it lighter</h3>
         <ul>
-          <li data-it="Chiudi un'app dalla sua riga, o forzane la chiusura dopo una conferma.">Quit an app from its row, or force quit it after a confirmation.</li>
+          <li data-it="Chiudi un’app dalla sua riga, o forzane la chiusura dopo una conferma.">Quit an app from its row, or force quit it after a confirmation.</li>
           <li data-it="Spostala sui core di efficienza, una volta o a ogni apertura: meno calore e meno rumore.">Move it to the efficiency cores, once or each time it opens: less heat and fan noise.</li>
           <li data-it="μStats non tocca mai i processi di sistema.">μStats never touches system processes.</li>
         </ul>
-        <span class="shot view whole"><img class="for-light" loading="lazy" src="shots/light/panel-actions.png" width="380" alt="Top Processes asking before it force quits Xcode, Chrome on the efficiency cores" data-it-alt="Top Processes chiede conferma prima di forzare la chiusura di Xcode, Chrome sui core di efficienza"><img class="for-dark" loading="lazy" src="shots/dark/panel-actions.png" width="380" alt="Top Processes asking before it force quits Xcode, Chrome on the efficiency cores" data-it-alt="Top Processes chiede conferma prima di forzare la chiusura di Xcode, Chrome sui core di efficienza"></span>
+        <span class="shot view"><img class="for-light" loading="lazy" src="shots/light/panel-actions.png" width="380" height="559" alt="Top Processes asking before it force quits Xcode, Chrome on the efficiency cores" data-it-alt="Top Processes chiede conferma prima di forzare la chiusura di Xcode, Chrome sui core di efficienza"><img class="for-dark" loading="lazy" src="shots/dark/panel-actions.png" width="380" height="559" alt="Top Processes asking before it force quits Xcode, Chrome on the efficiency cores" data-it-alt="Top Processes chiede conferma prima di forzare la chiusura di Xcode, Chrome sui core di efficienza"></span>
       </article>
       <article class="tile wide split">
         <div class="text">
@@ -347,36 +450,38 @@
           <li><code>mustats status</code>, <code>mustats top</code>, <span data-it="output JSON per gli script.">JSON output for scripts.</span></li>
         </ul>
         </div>
-        <div class="term" role="img" aria-label="Output of mustats status"><b>$ mustats status</b>
-CPU         19%  load 4.29
-Memory      20 GB of 24 GB  pressure 59%
-GPU         24%  Apple M4 Pro
-Disk        398 GB free of 995 GB
-Network     ↓ 391 KB/s  ↑ 14 KB/s  Ethernet
-Battery     100%  on power
-Temperature CPU 55°C  GPU 47°C  fan 2334 RPM</div>
+        <div class="term"><b>$ mustats status</b>
+          <span>CPU</span><span>19%  load 4.29</span>
+          <span>Memory</span><span>20 GB of 24 GB  pressure 59%</span>
+          <span>GPU</span><span>24%  Apple M4&nbsp;Pro</span>
+          <span>Disk</span><span>398 GB free of 995 GB</span>
+          <span>Network</span><span>↓ 391 KB/s  ↑ 14 KB/s  Ethernet</span>
+          <span>Battery</span><span>100%  on power</span>
+          <span>Temperature</span><span>CPU 55°C  GPU 47°C  fan 2334 RPM</span></div>
       </article>
     </div>
   </div>
 </section>
 
-<section id="tools" style="padding-top:0">
+<section class="joined">
   <div class="wrap">
-    <p class="label" data-it="Strumenti">Tools</p>
-    <h2 style="max-width:18ch; margin-top:14px" data-it="Otto strumenti, nell'ordine che vuoi.">Eight tools, in the order you want.</h2>
+    <div class="head" id="tools">
+      <p class="label" data-it="Strumenti">Tools</p>
+      <h2 data-it="Otto strumenti, nell’ordine che vuoi.">Eight tools, in the order you want.</h2>
+    </div>
     <div class="stack">
       <article class="panel sand">
         <dl class="tools">
-          <div><dt data-it="Mac sveglio">Keep Awake</dt><dd data-it="Da 15 minuti a sempre, fino alla chiusura di un'app, o con il coperchio chiuso.">From 15 minutes to Always, until an app quits, or with the lid closed.</dd></div>
+          <div><dt data-it="Mac sveglio">Keep Awake</dt><dd data-it="Da 15 minuti a sempre, fino alla chiusura di un’app, o con il coperchio chiuso.">From 15 minutes to Always, until an app quits, or with the lid closed.</dd></div>
           <div><dt data-it="Ventole">Fans</dt><dd data-it="Velocità da Auto a Max.">Speed from Auto to Max.</dd></div>
           <div><dt data-it="Monitor">Monitor</dt><dd data-it="Luminosità e volume dei monitor esterni.">Brightness and volume of external monitors.</dd></div>
           <div><dt data-it="Audio per app">Sound by App</dt><dd data-it="Il volume di ogni app, e dove suona: Mac, monitor o cuffie.">The volume of each app, and where it plays: the Mac, a monitor or headphones.</dd></div>
-          <div><dt data-it="Microfono">Microphone</dt><dd data-it="Un interruttore spegne tutti i microfoni. Con le cuffie Bluetooth può restare in uso quello del Mac.">One switch mutes every microphone. With Bluetooth headphones, the Mac's can stay in use.</dd></div>
+          <div><dt data-it="Microfono">Microphone</dt><dd data-it="Un interruttore spegne tutti i microfoni. Con le cuffie Bluetooth può restare in uso quello del Mac.">One switch mutes every microphone. With Bluetooth headphones, the Mac’s can stay in use.</dd></div>
           <div><dt data-it="Blocco tastiera">Keyboard Lock</dt><dd data-it="Tasti spenti, per pulirli.">Keys off, so you can clean them.</dd></div>
           <div><dt data-it="Espelli dischi">Eject Disks</dt><dd data-it="Dice quale app blocca un disco, e la chiude.">Names the app that blocks a disk, and quits it.</dd></div>
           <div><dt data-it="Cavo USB-C">USB-C Cable</dt><dd data-it="Velocità e potenza del cavo, e la velocità di ciò che è su un hub.">Speed and power of the cable, and the speed of what is on a hub.</dd></div>
         </dl>
-        <span class="shot"><img class="for-light" loading="lazy" src="shots/light/panel-tools.png" width="380" alt="Tools: a card for each tool, with Keep Awake on and the fans at 40%" data-it-alt="Strumenti: una scheda per ogni strumento, con Mac sveglio acceso e le ventole al 40%"><img class="for-dark" loading="lazy" src="shots/dark/panel-tools.png" width="380" alt="Tools: a card for each tool, with Keep Awake on and the fans at 40%" data-it-alt="Strumenti: una scheda per ogni strumento, con Mac sveglio acceso e le ventole al 40%"></span>
+        <span class="shot"><img class="for-light" loading="lazy" src="shots/light/panel-tools.png" width="380" height="930" alt="Tools: a card for each tool, with Keep Awake on and the fans at 40%" data-it-alt="Strumenti: una scheda per ogni strumento, con Mac sveglio acceso e le ventole al 40%"><img class="for-dark" loading="lazy" src="shots/dark/panel-tools.png" width="380" height="930" alt="Tools: a card for each tool, with Keep Awake on and the fans at 40%" data-it-alt="Strumenti: una scheda per ogni strumento, con Mac sveglio acceso e le ventole al 40%"></span>
       </article>
       <article class="panel slate window">
         <div class="text">
@@ -384,36 +489,38 @@ Temperature CPU 55°C  GPU 47°C  fan 2334 RPM</div>
           <p class="body" data-it="In Impostazioni, un clic mostra o nasconde uno strumento e un trascinamento lo sposta. I moduli del pannello funzionano allo stesso modo.">In Settings, click to show or hide a tool and drag to move it. The modules of the panel work the same way.</p>
           <p class="fine" data-it="Monitor, ventole e cavo USB-C richiedono Apple silicon.">Monitor, Fans and USB-C Cable need Apple silicon.</p>
         </div>
-        <span class="shot"><img class="for-light" loading="lazy" src="shots/light/settings-tools.png" width="620" alt="Settings, Tools: the list of tools, with a tick for each one that is shown and a handle to drag it" data-it-alt="Impostazioni, Strumenti: l'elenco degli strumenti, con un segno di spunta per quelli visibili e una maniglia per spostarli"><img class="for-dark" loading="lazy" src="shots/dark/settings-tools.png" width="620" alt="Settings, Tools: the list of tools, with a tick for each one that is shown and a handle to drag it" data-it-alt="Impostazioni, Strumenti: l'elenco degli strumenti, con un segno di spunta per quelli visibili e una maniglia per spostarli"></span>
+        <span class="shot"><img class="for-light" loading="lazy" src="shots/light/settings-tools.png" width="620" height="480" alt="Settings, Tools: the list of tools, with a tick for each one that is shown and a handle to drag it" data-it-alt="Impostazioni, Strumenti: l’elenco degli strumenti, con un segno di spunta per quelli visibili e una maniglia per spostarli"><img class="for-dark" loading="lazy" src="shots/dark/settings-tools.png" width="620" height="480" alt="Settings, Tools: the list of tools, with a tick for each one that is shown and a handle to drag it" data-it-alt="Impostazioni, Strumenti: l’elenco degli strumenti, con un segno di spunta per quelli visibili e una maniglia per spostarli"></span>
       </article>
     </div>
   </div>
 </section>
 
-<section class="statement" id="facts">
+<section>
   <div class="wrap">
     <h2 data-it="Leggero per il Mac. Gratis. Nessun account.">Light on your Mac. Free. No account.</h2>
     <div class="facts">
-      <div class="fact"><p class="label" data-it="Costo per il Mac">Cost to your Mac</p><p data-it="Meno dell'1% di un core in media e circa 25 MB di memoria a pannello chiuso, misurati su un M4 Pro.">Under 1% of one core on average and about 25 MB of memory with the panel closed, measured on an M4 Pro.</p></div>
+      <div class="fact"><p class="label" data-it="CPU e memoria">CPU and memory</p><p data-it="Meno dell’1% di un core in media e circa 25&nbsp;MB di memoria a pannello chiuso, misurati su un M4&nbsp;Pro.">Under 1% of one core on average and about 25&nbsp;MB of memory with the panel closed, measured on an M4&nbsp;Pro.</p></div>
       <div class="fact"><p class="label" data-it="Prezzo">Price</p><p data-it="Gratis, senza pubblicità. Licenza MIT.">Free, with no ads. MIT license.</p></div>
-      <div class="fact"><p class="label" data-it="I tuoi dati">Your data</p><p data-it="Restano sul Mac. Nessuna statistica d'uso. L'app chiede gli aggiornamenti a GitHub e, con i dettagli di Rete aperti, misura una richiesta ad Apple.">They stay on your Mac. No analytics. The app asks GitHub for updates and, with the Network details open, times a request to Apple.</p></div>
-      <div class="fact"><p class="label" data-it="Requisiti">Requires</p><p data-it="macOS 14 (Sonoma) o successivo. Apple silicon e Intel.">macOS 14 (Sonoma) or later. Apple silicon and Intel.</p></div>
-      <div class="fact"><p class="label" data-it="Aggiornamenti">Updates</p><p data-it="Dentro l'app, verificati con la chiave del progetto.">Inside the app, verified with the project's signing key.</p></div>
+      <div class="fact"><p class="label" data-it="I tuoi dati">Your data</p><p data-it="Restano sul Mac. Nessuna statistica d’uso. L’app chiede gli aggiornamenti a GitHub e, con i dettagli di Rete aperti, misura una richiesta ad Apple.">They stay on your Mac. No analytics. The app asks GitHub for updates and, with the Network details open, times a request to Apple.</p></div>
+      <div class="fact"><p class="label" data-it="Requisiti">Requires</p><p data-it="macOS&nbsp;14 (Sonoma) o successivo. Apple silicon e Intel.">macOS&nbsp;14 (Sonoma) or later. Apple silicon and Intel.</p></div>
+      <div class="fact"><p class="label" data-it="Aggiornamenti">Updates</p><p data-it="Dentro l’app, verificati con la chiave del progetto.">Inside the app, verified with the project’s signing key.</p></div>
       <div class="fact"><p class="label" data-it="Lingue">Languages</p><p data-it="Inglese e italiano.">English and Italian.</p></div>
     </div>
   </div>
 </section>
 
-<section id="install">
+<section>
   <div class="wrap">
-    <p class="label" data-it="Installa">Install</p>
-    <h2 style="margin-top:14px" data-it="Due modi. Scegline uno.">Two ways. Pick one.</h2>
+    <div class="head" id="install">
+      <p class="label" data-it="Installa">Install</p>
+      <h2 data-it="Due modi. Scegline uno.">Two ways. Pick one.</h2>
+    </div>
     <div class="tiles">
       <article class="tile">
         <p class="label">Homebrew</p>
         <h3 data-it="Un comando">One command</h3>
         <p class="body" data-it="Il modo più semplice. Homebrew toglie anche il blocco al primo avvio.">The simplest way. Homebrew also removes the first-launch block.</p>
-        <pre>brew install --cask danesed/tap/mustats</pre>
+        <div class="command"><code><span>brew install --cask</span> <span>danesed/tap/mustats</span></code><button class="pill small copy" type="button"><span class="swap" aria-hidden="true"><svg class="rest" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><rect x="5.5" y="5.5" width="8" height="8" rx="2"/><path d="M10.5 5.5V4.5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v4a2 2 0 0 0 2 2h1"/></svg><svg class="done" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5l3.2 3.2L13 5"/></svg></span><span data-it="Copia">Copy</span></button></div>
       </article>
       <article class="tile">
         <p class="label" data-it="Download diretto">Direct download</p>
@@ -423,32 +530,32 @@ Temperature CPU 55°C  GPU 47°C  fan 2334 RPM</div>
           <li><span data-it="Apri il file e trascina μStats in Applicazioni.">Open it and drag μStats to Applications.</span></li>
           <li><span data-it="Apri μStats una volta. Poi vai in Impostazioni di Sistema > Privacy e sicurezza e fai clic su Apri comunque.">Open μStats once. Then go to System Settings &gt; Privacy &amp; Security and click Open Anyway.</span></li>
         </ol>
-        <p class="fine" data-it="Il passo 3 serve perché μStats non ha ancora la notarizzazione Apple.">Step 3 is needed because μStats is not notarized by Apple yet.</p>
+        <p class="fine" data-it="Il passo 3 serve perché μStats non ha la notarizzazione Apple.">Step 3 is needed because μStats is not notarized by Apple.</p>
       </article>
     </div>
   </div>
 </section>
 
-<section id="faq">
+<section id="questions">
   <div class="wrap">
-    <h2 style="text-align:center" data-it="Domande frequenti">Questions</h2>
-    <div class="faq">
+    <h2 id="faq" data-it="Domande frequenti">Frequently asked questions</h2>
+    <div>
       <details><summary data-it="È davvero gratis?">Is it really free?</summary><p data-it="Sì. Tutte le funzioni sono gratis, e il codice è aperto con licenza MIT.">Yes. Every feature is free, and the source is open under the MIT license.</p></details>
-      <details><summary data-it="Quanto pesa sul Mac?">How much does it cost my Mac?</summary><p data-it="Meno dell'1% di un core in media e circa 25 MB a pannello chiuso, su un M4 Pro. μStats legge meno spesso quando il Mac è calmo, quando la barra dei menu è coperta e in modalità Risparmio energia. I test del progetto falliscono se un percorso critico supera il suo tempo massimo.">Under 1% of one core on average and about 25 MB with the panel closed, on an M4 Pro. μStats reads less often when the Mac is calm, when the menu bar is covered and in Low Power Mode. The project's tests fail if a hot path goes over its time budget.</p></details>
-      <details><summary data-it="Funziona sui Mac Intel?">Does it work on Intel Macs?</summary><p data-it="Il download contiene il codice per Apple silicon e per Intel. La versione Intel è stata provata su un Mac Intel con macOS 15 Sequoia: se sul tuo si comporta in modo diverso, apri una segnalazione su GitHub.">The download contains code for Apple silicon and for Intel. The Intel build has been tested on one Intel Mac, with macOS 15 Sequoia: if yours behaves differently, open an issue on GitHub.</p></details>
-      <details><summary data-it="Perché macOS blocca il primo avvio?">Why does macOS block the first launch?</summary><p data-it="Perché l'app non ha ancora la notarizzazione Apple. Con Homebrew il blocco non compare. Con il download diretto, segui il passo 3 qui sopra.">Because the app is not notarized by Apple yet. With Homebrew the block does not appear. With the direct download, follow step 3 above.</p></details>
-      <details><summary data-it="Perché alcuni strumenti chiedono la password o un permesso?">Why do some tools ask for a password or a permission?</summary><p data-it="Solo due strumenti lo chiedono, ed entrambi sono facoltativi. Le ventole e il coperchio chiuso usano un piccolo helper di sistema: macOS chiede la password una volta, e puoi rimuoverlo quando vuoi. Il volume per app chiede il permesso Registrazione audio di sistema. μStats non registra mai l'audio.">Only two tools ask, and both are optional. The fans and the closed lid use a small system helper: macOS asks for your password once, and you can remove it at any time. Sound by App asks for the System Audio Recording permission. μStats never records sound.</p></details>
-      <details><summary data-it="Cosa significa «di solito»?">What does "usually" mean?</summary><p data-it="μStats conserva 30 giorni di storia sul tuo Mac. Per ogni ora confronta il valore attuale con la stessa ora dei giorni precedenti. Servono almeno 7 giorni di storia.">μStats keeps 30 days of history on your Mac. For each hour it compares the current reading with the same hour on the earlier days. It needs at least 7 days of history.</p></details>
-      <details><summary data-it="Come lo disinstallo?">How do I uninstall it?</summary><p data-it="Con Homebrew: brew uninstall --cask mustats. Altrimenti esci da μStats e sposta l'app nel Cestino.">With Homebrew: <code>brew uninstall --cask mustats</code>. Otherwise quit μStats and move the app to the Trash.</p></details>
+      <details><summary data-it="Quanta CPU e memoria usa?">How much CPU and memory does it use?</summary><p data-it="Meno dell’1% di un core in media e circa 25&nbsp;MB a pannello chiuso, su un M4&nbsp;Pro. μStats legge meno spesso quando il Mac è calmo, quando la barra dei menu è coperta e in modalità Risparmio energia. I test del progetto falliscono se un percorso critico supera il suo tempo massimo.">Under 1% of one core on average and about 25&nbsp;MB with the panel closed, on an M4&nbsp;Pro. μStats reads less often when the Mac is calm, when the menu bar is covered and in Low Power Mode. The project’s tests fail if a hot path goes over its time budget.</p></details>
+      <details><summary data-it="Funziona sui Mac Intel?">Does it work on Intel Macs?</summary><p data-it="Il download contiene il codice per Apple silicon e per Intel. La versione Intel è stata provata su un Mac Intel con macOS&nbsp;15 Sequoia: se sul tuo si comporta in modo diverso, apri una segnalazione su GitHub.">The download contains code for Apple silicon and for Intel. The Intel build has been tested on one Intel Mac, with macOS&nbsp;15 Sequoia: if yours behaves differently, open an issue on GitHub.</p></details>
+      <details><summary data-it="Perché macOS blocca il primo avvio?">Why does macOS block the first launch?</summary><p data-it="Perché l’app non ha la notarizzazione Apple. Con Homebrew il blocco non compare. Con il download diretto, segui il passo 3 qui sopra.">Because the app is not notarized by Apple. With Homebrew the block does not appear. With the direct download, follow step 3 above.</p></details>
+      <details><summary data-it="Perché alcuni strumenti chiedono la password o un permesso?">Why do some tools ask for a password or a permission?</summary><p data-it="Solo due strumenti lo chiedono, ed entrambi sono facoltativi. Le ventole e il coperchio chiuso usano un piccolo helper di sistema: macOS chiede la password una volta, e puoi rimuoverlo quando vuoi. Il volume per app chiede il permesso Registrazione audio di sistema. μStats non registra mai l’audio.">Only two tools ask, and both are optional. The fans and the closed lid use a small system helper: macOS asks for your password once, and you can remove it at any time. Sound by App asks for the System Audio Recording permission. μStats never records sound.</p></details>
+      <details><summary data-it="Cosa significa «di solito»?">What does “usually” mean?</summary><p data-it="μStats conserva 30 giorni di storia sul tuo Mac. Per ogni ora confronta il valore attuale con la stessa ora dei giorni precedenti. Servono almeno 7 giorni di storia.">μStats keeps 30 days of history on your Mac. For each hour it compares the current reading with the same hour on the earlier days. It needs at least 7 days of history.</p></details>
+      <details><summary data-it="Come lo disinstallo?">How do I uninstall it?</summary><p data-it="Con Homebrew: <code>brew uninstall --cask mustats</code>. Altrimenti esci da μStats e sposta l’app nel Cestino.">With Homebrew: <code>brew uninstall --cask mustats</code>. Otherwise quit μStats and move the app to the Trash.</p></details>
     </div>
   </div>
 </section>
 
-<section id="support">
+<section>
   <div class="wrap">
     <div class="support">
       <p class="label" data-it="Sostieni μStats">Support μStats</p>
-      <h2 style="max-width:18ch" data-it="Una stella aiuta altri a trovarlo.">A star helps others find it.</h2>
+      <h2 data-it="Una stella aiuta altri a trovarlo.">A star helps others find it.</h2>
       <p class="body" data-it="μStats è gratis e fatto nel tempo libero.">μStats is free and made in spare time.</p>
       <div class="actions">
         <a class="pill solid" href="https://github.com/Danesed/muStats" rel="noopener">★ <span data-it="Metti una stella su GitHub">Star on GitHub</span></a>
@@ -470,10 +577,11 @@ Temperature CPU 55°C  GPU 47°C  fan 2334 RPM</div>
   </div>
 </footer>
 
-<div class="toast" id="toast" role="status" aria-live="polite">
+<p class="sr-only" id="status" role="status"></p>
+<div class="toast" id="toast">
   <p data-it="Grazie per il download. Se μStats si guadagna un posto nella tua barra dei menu, una stella aiuta altri a trovarlo.">Thanks for downloading. If μStats earns a place in your menu bar, a star helps others find it.</p>
   <a class="pill small solid" href="https://github.com/Danesed/muStats" rel="noopener">★ <span data-it="Stella">Star</span></a>
-  <button class="pill small" type="button" id="toast-close" data-it="Più tardi">Later</button>
+  <button class="pill small" type="button" id="toast-close" data-it="Chiudi">Close</button>
 </div>
 
 <script>
@@ -495,10 +603,30 @@ for (const [name, url] of Object.entries(SUPPORT)) {
   donate.appendChild(a); donate.hidden = false;
 }
 
-// Theme: the switch flips it and remembers it. The pictures of the app follow.
-document.getElementById("theme").addEventListener("click", () => {
-  root.dataset.theme = root.dataset.theme === "dark" ? "light" : "dark";
-  try { localStorage.setItem("theme", root.dataset.theme); } catch (e) {}
+const stored = key => { try { return localStorage.getItem(key); } catch (e) { return null; } };
+const store = (key, value) => { try { localStorage.setItem(key, value); } catch (e) {} };
+
+// Theme: the system's until the reader uses the switch, which is remembered. The pictures
+// of the app follow. The button says what it will do.
+const themeButton = document.getElementById("theme");
+const themeNames = {
+  en: { dark: "Switch to the light theme", light: "Switch to the dark theme" },
+  it: { dark: "Passa al tema chiaro", light: "Passa al tema scuro" }
+};
+const nameTheme = () => themeButton.setAttribute("aria-label", themeNames[root.lang][root.dataset.theme]);
+function setTheme(theme) {
+  root.classList.add("still");
+  root.dataset.theme = theme;
+  nameTheme();
+  void root.offsetHeight; // the new colors apply while transitions are off
+  requestAnimationFrame(() => requestAnimationFrame(() => root.classList.remove("still")));
+}
+themeButton.addEventListener("click", () => {
+  setTheme(root.dataset.theme === "dark" ? "light" : "dark");
+  store("theme", root.dataset.theme);
+});
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", e => {
+  if (!stored("theme")) setTheme(e.matches ? "dark" : "light");
 });
 
 // Language: Italian for Italian browsers, English otherwise, and the reader's choice after that.
@@ -507,32 +635,64 @@ const alts = [...document.querySelectorAll("[data-it-alt]")].map(el => ({ el, en
 const labels = [...document.querySelectorAll("[data-it-label]")].map(el => ({ el, en: el.getAttribute("aria-label"), it: el.dataset.itLabel }));
 const langButton = document.getElementById("lang");
 function setLanguage(lang) {
-  for (const t of texts) t.el.innerHTML = lang === "it" ? t.it : t.en;
-  for (const a of alts) a.el.alt = lang === "it" ? a.it : a.en;
-  for (const l of labels) l.el.setAttribute("aria-label", lang === "it" ? l.it : l.en);
+  for (const t of texts) t.el.innerHTML = t[lang];
+  for (const a of alts) a.el.alt = a[lang];
+  for (const l of labels) l.el.setAttribute("aria-label", l[lang]);
   root.lang = lang;
-  langButton.textContent = lang === "it" ? "EN" : "IT";
-  try { localStorage.setItem("lang", lang); } catch (e) {}
+  langButton.lang = lang === "it" ? "en" : "it";
+  langButton.textContent = langButton.lang.toUpperCase();
+  langButton.setAttribute("aria-label", lang === "it" ? "EN, switch to English" : "IT, passa all’italiano");
+  nameTheme();
 }
-let saved = null;
-try { saved = localStorage.getItem("lang"); } catch (e) {}
-setLanguage(saved || ((navigator.language || "en").toLowerCase().startsWith("it") ? "it" : "en"));
-langButton.addEventListener("click", () => setLanguage(root.lang === "it" ? "en" : "it"));
+const system = (navigator.language || "en").toLowerCase().startsWith("it") ? "it" : "en";
+setLanguage(stored("lang") === "it" || stored("lang") === "en" ? stored("lang") : system);
+langButton.addEventListener("click", () => {
+  setLanguage(root.lang === "it" ? "en" : "it");
+  store("lang", root.lang);
+});
 
-// Copy buttons
-for (const b of document.querySelectorAll("[data-copy]")) {
+// The menu of a narrow window closes after a choice, and when the window grows.
+const sections = document.getElementById("sections");
+const closeMenu = () => { if (sections.matches(":popover-open")) sections.hidePopover(); };
+if (CSS.supports("selector(:popover-open)")) {
+  sections.addEventListener("click", e => { if (e.target.closest("a")) closeMenu(); });
+  matchMedia("(min-width: 861px)").addEventListener("change", closeMenu);
+}
+
+// Copy buttons. Where the clipboard is refused, the command is left selected.
+const announcer = document.getElementById("status");
+for (const b of document.querySelectorAll(".copy")) {
+  const code = b.parentElement.querySelector("code");
+  let timer;
   b.addEventListener("click", async () => {
-    const text = document.getElementById(b.dataset.copy).textContent;
-    try { await navigator.clipboard.writeText(text); b.textContent = "✓"; setTimeout(() => setLanguage(root.lang), 1200); } catch (e) {}
+    let copied = true;
+    try { await navigator.clipboard.writeText(code.textContent); }
+    catch (e) { getSelection().selectAllChildren(code); copied = document.execCommand("copy"); }
+    if (!copied) return;
+    b.classList.add("copied");
+    announcer.textContent = root.lang === "it" ? "Comando copiato" : "Command copied";
+    clearTimeout(timer);
+    timer = setTimeout(() => { b.classList.remove("copied"); announcer.textContent = ""; }, 1600);
   });
 }
 
 // After a download starts: thanks, and the one thing that helps.
 const toast = document.getElementById("toast");
+let download = null;
 for (const a of document.querySelectorAll('a[href$="muStats.dmg"]')) {
-  a.addEventListener("click", () => setTimeout(() => toast.classList.add("on"), 800));
+  a.addEventListener("click", () => setTimeout(() => {
+    download = a;
+    toast.classList.add("on");
+    announcer.textContent = toast.querySelector("p").textContent;
+  }, 800));
 }
-document.getElementById("toast-close").addEventListener("click", () => toast.classList.remove("on"));
+function closeToast() {
+  if (toast.contains(document.activeElement)) download.focus({ preventScroll: true });
+  toast.classList.remove("on");
+  announcer.textContent = "";
+}
+document.getElementById("toast-close").addEventListener("click", closeToast);
+document.addEventListener("keydown", e => { if (e.key === "Escape" && toast.classList.contains("on")) closeToast(); });
 
 // Star count and version, from GitHub. The page is complete without them.
 if (!root.classList.contains("shot")) {
