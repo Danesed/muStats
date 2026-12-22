@@ -7,8 +7,31 @@ on:
 
 jobs:
   build-and-test:
-    # The panel and settings draw Liquid Glass, which needs the macOS 26 SDK.
-    runs-on: macos-26
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    strategy:
+      # One version failing says nothing about the others, and which ones fail is the
+      # answer looked for.
+      fail-fast: false
+      matrix:
+        # The panel and settings draw Liquid Glass, which needs the macOS 26 SDK, so
+        # macOS 15 builds with an Xcode 26 and not with the one it starts with.
+        include:
+          - name: macOS 15, Apple silicon
+            runner: macos-15
+            xcode: /Applications/Xcode_26.3.app
+          - name: macOS 15, Intel
+            runner: macos-15-intel
+            xcode: /Applications/Xcode_26.3.app
+          - name: macOS 26
+            runner: macos-26
+            xcode: /Applications/Xcode.app
+          - name: macOS 27
+            runner: xcode-27
+            xcode: /Applications/Xcode.app
+    env:
+      DEVELOPER_DIR: ${{ matrix.xcode }}/Contents/Developer
     steps:
       - uses: actions/checkout@v4
 
@@ -21,13 +44,24 @@ jobs:
       - name: Test
         run: swift test --skip CollectorContract
 
+      # The real panel in a real window: whether the window follows its content has
+      # differed between versions of macOS, and no offscreen render can show it.
+      - name: Check that the panel fits its window
+        if: ${{ !cancelled() }}
+        timeout-minutes: 5
+        run: |
+          .build/debug/muStats --check-panel
+          .build/debug/muStats --check-panel --language it
+
       - name: Assemble the app bundle
         run: Scripts/build.sh
 
       - name: Render every surface
+        if: ${{ !cancelled() }}
         run: .build/debug/muStats --render --out render
 
       - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
         with:
-          name: renders
+          name: renders ${{ matrix.name }}
           path: render/

@@ -58,7 +58,7 @@ public final class PanelController: NSObject, NSWindowDelegate {
     private var lastHidden: Date? = (UserDefaults.standard.object(forKey: PanelController.lastHiddenKey) as? Date) {
         didSet { UserDefaults.standard.set(lastHidden, forKey: Self.lastHiddenKey) }
     }
-    private static let lastHiddenKey = "panel.lastHidden"
+    static let lastHiddenKey = "panel.lastHidden"
 
     /// The collapsed set the user left, while the panel shows one it opened for them.
     private var collapsedBeforeAutoOpen: Set<PanelModule>?

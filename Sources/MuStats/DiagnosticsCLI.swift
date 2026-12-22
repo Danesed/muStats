@@ -1,5 +1,6 @@
-import Foundation
+import AppKit
 import MuStatsKit
+import MuStatsUI
 
 /// Command-line entry points used for verification and debugging.
 ///
@@ -32,6 +33,9 @@ enum DiagnosticsCLI {
             let seconds = arguments.dropFirst().first.flatMap(Double.init) ?? 5
             MainActor.assumeIsolated { runSoundCheck(seconds: seconds) }
             return true
+        case "--check-panel":
+            MainActor.assumeIsolated { runPanelCheck(Array(arguments.dropFirst())) }
+            return true
         case "--help", "-h":
             print(usage)
             return true
@@ -47,6 +51,8 @@ enum DiagnosticsCLI {
       muStats --probe [collectors…] [flags]  sample collectors and print results
       muStats --render [surfaces…] [flags]   render UI surfaces to PNG (no screen needed)
       muStats --sound-check [seconds]        list the apps playing sound, then time a silent playback
+
+      muStats --check-panel [--language L]   open the panel on sample data and check that its window fits
 
     Probe collectors:
       \(CollectorID.allCases.map(\.rawValue).joined(separator: ", "))
@@ -71,6 +77,46 @@ enum DiagnosticsCLI {
       muStats --probe network disk
       muStats --render panel --scenario nominal --dark --scale 2 --out /tmp/shots
     """
+
+    /// Opens the real panel, on sample data, in every state and says whether the window
+    /// fits its content on this Mac. Exits with 1 when it does not. Needs a screen, and
+    /// takes about fifteen seconds for each; a click elsewhere only makes it open again.
+    @MainActor
+    private static func runPanelCheck(_ arguments: [String]) {
+        if let index = arguments.firstIndex(of: "--language"), let code = arguments[safe: index + 1] {
+            UserDefaults.standard.setVolatileDomain(["AppleLanguages": [code]], forName: UserDefaults.argumentDomain)
+        }
+        // A line at a time even into a file, so a run that is cut short still says how far
+        // it got.
+        setvbuf(stdout, nil, _IOLBF, 0)
+        let application = NSApplication.shared
+        application.setActivationPolicy(.accessory)
+        Task { @MainActor in
+            guard !NSScreen.screens.isEmpty else {
+                FileHandle.standardError.write(Data("no screen to open the panel on\n".utf8))
+                exit(2)
+            }
+            print("macOS \(ProcessInfo.processInfo.operatingSystemVersionString)")
+            var states = 0
+            var failures = 0
+            // Every display: they differ in height and in scale, and the panel opens on
+            // the one whose menu bar was clicked.
+            for screen in NSScreen.screens {
+                print("screen \(Int(screen.frame.width))x\(Int(screen.frame.height)) at \(Int(screen.backingScaleFactor))x")
+                let results = await PanelSelfCheck.run(on: screen) { result in
+                    let mark = result.problem == nil ? "ok  " : "FAIL"
+                    let height = String(format: "%4.0f pt  %4.2f s", result.height, result.settledAfter)
+                    print("\(mark)  \(height)  \(result.state)\(result.problem.map { ": \($0)" } ?? "")")
+                }
+                states += results.count
+                failures += results.filter { $0.problem != nil }.count
+            }
+            print(failures == 0 ? "The panel fits in all \(states) states."
+                                : "The panel does not fit in \(failures) of \(states) states.")
+            exit(failures == 0 ? 0 : 1)
+        }
+        application.run()
+    }
 
     /// The two halves of the per-app volume that need no permission, so they can be
     /// checked on any Mac: the list of apps playing sound, kept for `seconds` the

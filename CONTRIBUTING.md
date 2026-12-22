@@ -29,16 +29,21 @@ swift build
 swift test
 .build/debug/muStats --probe            # sanity check the collectors on your Mac
 .build/debug/muStats --render           # PNGs of every surface, in ./render
+.build/debug/muStats --check-panel      # opens the panel and checks that its window fits
 ```
 
 If you touched anything that draws, attach the relevant render. If you touched a
 collector, say what you diffed its output against.
 
 `--probe` prints raw collector output, so you can check it against `top`, `vm_stat`,
-`netstat -ib`, `ioreg` and `pmset`. `--render` draws the menu bar, panel, desktop widget and
-settings from fixture data at both appearances and both backing scales. Neither needs a
-screen. `NSVisualEffectView` renders nothing offscreen, though, so a render shows layout
+`netstat -ib`, `ioreg` and `pmset`. `--render` draws the menu bar, panel and settings
+from fixture data at both appearances and both backing scales. Neither needs a screen.
+`NSVisualEffectView` renders nothing offscreen, though, so a render shows layout
 and SwiftUI drawing only: materials and translucency can only be judged on screen.
+
+`--check-panel` does need one. It opens the real panel on fixture data, opens and closes
+every module and tab, and exits with 1 if the window is ever shorter or taller than its
+content. CI runs it on every version of macOS it has a machine for.
 
 The fan minimum-RPM contract test can fail for a second while a fan spins down, so
 re-run before you investigate. `swift build` sometimes reports success while linking
@@ -69,7 +74,6 @@ the call site.
 | --- | --- |
 | `Sources/MuStatsKit` | Collectors, the sampling engine, settings, formatting. No UI. |
 | `Sources/MuStatsUI` | Menu bar drawing, panel, settings window, charts, design system. |
-| `Sources/MuStatsWidgets` | The desktop widgets, a sandboxed extension. |
 | `Sources/MuStats` | The executable, app delegate, the CLI and the probe and render commands. |
 | `Tests/MuStatsKitTests` | Contract tests for the collectors, plus settings, panel and formatting. |
 | `Scripts/build.sh` | Builds the binary and assembles the `.app`. |
