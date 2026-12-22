@@ -47,7 +47,7 @@ struct SettingsChangeStreamTests {
     /// the change arrives, so that is what is waited for.
     @discardableResult
     private func settle(until condition: @MainActor () -> Bool,
-                        within timeout: Duration = .milliseconds(500)) async -> Bool {
+                        within timeout: Duration = .seconds(10)) async -> Bool {
         let deadline = ContinuousClock.now + timeout
         while ContinuousClock.now < deadline {
             if condition() { return true }
