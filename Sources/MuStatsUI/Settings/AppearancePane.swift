@@ -469,9 +469,6 @@ private struct RingsPreview: View {
     let colors: RingColors
     let custom: [ThemeColor?]
 
-    private static let fractions: [Double?] = [0.72, 0.5, 0.3]
-    private static let size = NSSize(width: 34, height: 26)
-
     var body: some View {
         HStack(spacing: Design.Space.xs) {
             tile(onDark: true)
@@ -481,22 +478,39 @@ private struct RingsPreview: View {
     }
 
     private func tile(onDark: Bool) -> some View {
-        // An image and not a `Canvas`, which needs Metal: see `ChipEtching`. Its y runs up,
-        // as in the menu bar, so the rings go round the same way.
-        Image(nsImage: NSImage(size: Self.size, flipped: false) { bounds in
-            guard let cg = NSGraphicsContext.current?.cgContext else { return false }
-            RingPalette.draw(Self.fractions, center: CGPoint(x: bounds.midX, y: bounds.midY),
-                             diameter: 20, onDark: onDark, colors: colors, custom: custom, in: cg)
-            return true
-        })
-        .frame(width: Self.size.width, height: Self.size.height)
-        .background {
-            RoundedRectangle(cornerRadius: 6, style: .continuous)
-                .fill(onDark ? Color(white: 0.16) : Color(white: 0.93))
+        RoundedRectangle(cornerRadius: 6, style: .continuous)
+            .fill(onDark ? Color(white: 0.16) : Color(white: 0.93))
+            // Laid over, because an AppKit view would bring its own baseline to the row.
+            .overlay { Drawing(colors: colors, custom: custom, onDark: onDark) }
+            .overlay {
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .strokeBorder(Design.Palette.primaryText.opacity(0.12))
+            }
+            .frame(width: 34, height: 26)
+    }
+
+    /// An AppKit view, like the menu bar's own, and not a `Canvas`, which needs Metal: see
+    /// `ChipEtching`.
+    private struct Drawing: NSViewRepresentable {
+        let colors: RingColors
+        let custom: [ThemeColor?]
+        let onDark: Bool
+
+        func makeNSView(context: Context) -> Rings { Rings() }
+
+        func updateNSView(_ view: Rings, context: Context) {
+            view.drawing = self
+            view.needsDisplay = true
         }
-        .overlay {
-            RoundedRectangle(cornerRadius: 6, style: .continuous)
-                .strokeBorder(Design.Palette.primaryText.opacity(0.12))
+
+        final class Rings: NSView {
+            var drawing: Drawing?
+
+            override func draw(_ dirtyRect: NSRect) {
+                guard let drawing, let cg = NSGraphicsContext.current?.cgContext else { return }
+                RingPalette.draw([0.72, 0.5, 0.3], center: CGPoint(x: bounds.midX, y: bounds.midY), diameter: 20,
+                                 onDark: drawing.onDark, colors: drawing.colors, custom: drawing.custom, in: cg)
+            }
         }
     }
 }
