@@ -41,6 +41,7 @@ headings exactly as they are below.
 
 - On macOS 15 the panel kept its first height, and an open module had to be scrolled. The
   window now follows its content.
+- The Chip view no longer closes μStats on a virtual Mac with an Intel processor.
 
 ## 0.2.7
 

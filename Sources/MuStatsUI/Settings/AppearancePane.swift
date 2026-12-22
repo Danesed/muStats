@@ -470,6 +470,7 @@ private struct RingsPreview: View {
     let custom: [ThemeColor?]
 
     private static let fractions: [Double?] = [0.72, 0.5, 0.3]
+    private static let size = NSSize(width: 34, height: 26)
 
     var body: some View {
         HStack(spacing: Design.Space.xs) {
@@ -480,17 +481,15 @@ private struct RingsPreview: View {
     }
 
     private func tile(onDark: Bool) -> some View {
-        Canvas { context, size in
-            context.withCGContext { cg in
-                // Core Graphics with y up, as in the menu bar, so the rings run the
-                // same way round here.
-                cg.translateBy(x: 0, y: size.height)
-                cg.scaleBy(x: 1, y: -1)
-                RingPalette.draw(Self.fractions, center: CGPoint(x: size.width / 2, y: size.height / 2),
-                                 diameter: 20, onDark: onDark, colors: colors, custom: custom, in: cg)
-            }
-        }
-        .frame(width: 34, height: 26)
+        // An image and not a `Canvas`, which needs Metal: see `ChipEtching`. Its y runs up,
+        // as in the menu bar, so the rings go round the same way.
+        Image(nsImage: NSImage(size: Self.size, flipped: false) { bounds in
+            guard let cg = NSGraphicsContext.current?.cgContext else { return false }
+            RingPalette.draw(Self.fractions, center: CGPoint(x: bounds.midX, y: bounds.midY),
+                             diameter: 20, onDark: onDark, colors: colors, custom: custom, in: cg)
+            return true
+        })
+        .frame(width: Self.size.width, height: Self.size.height)
         .background {
             RoundedRectangle(cornerRadius: 6, style: .continuous)
                 .fill(onDark ? Color(white: 0.16) : Color(white: 0.93))

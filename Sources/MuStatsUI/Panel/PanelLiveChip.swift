@@ -364,25 +364,37 @@ private extension View {
 
 /// The word lines of the memory once more, in shadow, over the light: a bank that is in
 /// use is a lit array and not a flat patch of colour.
+///
+/// Shapes and not a `Canvas`: a canvas is drawn with Metal by the app itself, and that
+/// aborts on a virtual Mac with an Intel processor (macOS 15, seen in CI).
 struct ChipEtching: View, Equatable {
     let cells: [CGRect]
 
     var body: some View {
-        Canvas { context, _ in
-            var rows = Path()
-            var middles = Path()
-            for cell in cells {
-                var y = cell.minY + 1
-                while y < cell.maxY {
-                    rows.addRect(CGRect(x: cell.minX, y: y, width: cell.width, height: 0.5))
-                    y += 2
-                }
-                middles.addRect(CGRect(x: cell.minX, y: cell.midY - 0.5, width: cell.width, height: 1))
-            }
-            context.fill(rows, with: .color(.black.opacity(0.20)))
-            context.fill(middles, with: .color(.black.opacity(0.38)))
+        ZStack {
+            Lines(cells: cells, isMiddle: false).fill(.black.opacity(0.20))
+            Lines(cells: cells, isMiddle: true).fill(.black.opacity(0.38))
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+    }
+
+    private struct Lines: Shape {
+        let cells: [CGRect]
+        let isMiddle: Bool
+
+        func path(in rect: CGRect) -> Path {
+            var path = Path()
+            for cell in cells {
+                if isMiddle {
+                    path.addRect(CGRect(x: cell.minX, y: cell.midY - 0.5, width: cell.width, height: 1))
+                } else {
+                    for y in stride(from: cell.minY + 1, to: cell.maxY, by: 2) {
+                        path.addRect(CGRect(x: cell.minX, y: y, width: cell.width, height: 0.5))
+                    }
+                }
+            }
+            return path
+        }
     }
 }

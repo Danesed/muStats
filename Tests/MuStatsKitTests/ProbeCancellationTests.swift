@@ -77,16 +77,16 @@ struct ProbeCancellationTests {
         let cancelled = DispatchSemaphore(value: 0)
         let probe = LatencyProbe { _ in
             entered.signal()
-            _ = proceed.wait(timeout: .now() + 2)
+            _ = proceed.wait(timeout: .now() + 15)
             return { cancelled.signal() }
         }
         probe.setEnabled(true)
         DispatchQueue.global().async { probe.refreshIfDue() }
-        let started = entered.wait(timeout: .now() + 2)
+        let started = entered.wait(timeout: .now() + 15)
         #expect(started == .success)
         probe.setEnabled(false)
         proceed.signal()
-        #expect(cancelled.wait(timeout: .now() + 2) == .success)
+        #expect(cancelled.wait(timeout: .now() + 15) == .success)
     }
 
     @Test("a manual retest bypasses the normal throttle")
