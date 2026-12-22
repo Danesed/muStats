@@ -538,6 +538,9 @@ public final class NetworkCollector: MetricSource {
     private static let sdlAddressLengthOffset = 6
     private static let sdlDataOffset = 8
 
+    /// 02:00:00:00:00:00.
+    private static let withheldMAC: UInt64 = 0x02_00_00_00_00_00
+
     private func cacheMAC(name: String, address: UnsafeRawPointer) {
         let length = Int(address.load(fromByteOffset: Self.sdlLengthOffset, as: UInt8.self))
         let nameLength = Int(address.load(fromByteOffset: Self.sdlNameLengthOffset,
@@ -551,6 +554,11 @@ public final class NetworkCollector: MetricSource {
         for index in 0..<6 {
             let byte = address.load(fromByteOffset: start + index, as: UInt8.self)
             packed = packed << 8 | UInt64(byte)
+        }
+        // macOS 27.2 tells an app this about every interface, instead of its address.
+        guard packed != Self.withheldMAC else {
+            macCache[name] = nil
+            return
         }
         guard macCache[name]?.packed != packed else { return }
         var text = ""
@@ -683,37 +691,7 @@ public final class NetworkCollector: MetricSource {
                     ?? bsdName,
                 type: Self.scTypes[scType] ?? .other,
                 aggregatesMembers: Self.aggregatingSCTypes.contains(scType),
-                factoryMAC: nil)
-        }
-        readFactoryMACs()
-    }
-
-    /// The MAC each interface was manufactured with, from its IOKit node.
-    ///
-    /// `getifaddrs` reports the address the interface currently answers to, which on
-    /// Wi-Fi is the rotating private one macOS substitutes per network — the panel's
-    /// "is my MAC private" question is exactly the difference between the two. The
-    /// IOKit answer lives on the `IO80211Interface`/`IOEthernetInterface` node under
-    /// `IOMACAddress` and is matched back by `BSD Name`.
-    private func readFactoryMACs() {
-        for className in ["IO80211Interface", "IOEthernetInterface"] {
-            var iterator: io_iterator_t = 0
-            guard IOServiceGetMatchingServices(kIOMainPortDefault,
-                                               IOServiceMatching(className),
-                                               &iterator) == KERN_SUCCESS else { continue }
-            while case let service = IOIteratorNext(iterator), service != IO_OBJECT_NULL {
-                defer { IOObjectRelease(service) }
-                guard let bsd = IORegistryEntryCreateCFProperty(service, "BSD Name" as CFString,
-                                                              kCFAllocatorDefault, 0)?
-                    .takeRetainedValue() as? String,
-                      let data = IORegistryEntryCreateCFProperty(service, "IOMACAddress" as CFString,
-                                                                 kCFAllocatorDefault, 0)?
-                    .takeRetainedValue() as? Data, data.count == 6,
-                      hardwarePorts[bsd] != nil else { continue }
-                hardwarePorts[bsd]?.factoryMAC =
-                    data.map { String(format: "%02x", $0) }.joined(separator: ":")
-            }
-            IOObjectRelease(iterator)
+                factoryMAC: SCNetworkInterfaceGetHardwareAddressString(interface) as String?)
         }
     }
 

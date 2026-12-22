@@ -459,15 +459,28 @@ extension PanelModuleView {
             if let ip6 = primary.ipv6 {
                 CopyableReadoutRow("Local IPv6", ip6)
             }
-            if let mac = primary.macAddress {
-                let private_ = primary.factoryMacAddress != nil
-                    && primary.factoryMacAddress != mac
-                CopyableReadoutRow("MAC", private_ ? "\(mac) · private" : mac)
-                if private_, let factory = primary.factoryMacAddress {
-                    CopyableReadoutRow("Factory MAC", factory)
-                }
+            ForEach(Self.macRows(primary), id: \.label) { row in
+                CopyableReadoutRow(row.label, row.address, detail: row.isPrivate ? String(localized: "private") : nil)
             }
         }
+    }
+
+    struct MACRow: Equatable {
+        var label: String
+        var address: String
+        var isPrivate = false
+    }
+
+    /// Wi-Fi mostly runs on an address made up for each network. When macOS does not say
+    /// which one is in use, the one of the hardware must not pass for it.
+    static func macRows(_ interface: NetworkInterfaceStats) -> [MACRow] {
+        let factory = interface.factoryMacAddress
+        guard let current = interface.macAddress else {
+            let label = interface.type == .wifi ? "Factory MAC" : "MAC"
+            return factory.map { [MACRow(label: label, address: $0)] } ?? []
+        }
+        guard let factory, factory != current else { return [MACRow(label: "MAC", address: current)] }
+        return [MACRow(label: "MAC", address: current, isPrivate: true), MACRow(label: "Factory MAC", address: factory)]
     }
 
     @ViewBuilder

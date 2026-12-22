@@ -231,8 +231,9 @@ public struct NetworkInterfaceStats: Sendable, Equatable, Hashable, Identifiable
     public var totalDownloadBytes: UInt64
     public var ipv4: String?
     public var ipv6: String?
+    /// The address the interface answers to now. Nil when macOS keeps it to itself.
     public var macAddress: String?
-    /// The address the hardware shipped with, when it differs from `macAddress`.
+    /// The address the hardware shipped with, whether or not it is the one in use.
     /// On Wi-Fi the current address is usually the rotating private one, and the
     /// difference between the two is what "is my MAC private" asks.
     public var factoryMacAddress: String?
