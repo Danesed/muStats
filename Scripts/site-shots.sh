@@ -38,8 +38,8 @@ rm -rf "$OUT"
 mkdir -p "$OUT/light" "$OUT/dark" "$DOCS/rings"
 
 export MUSTATS_RENDER_CHIP=1
-render panel-now    panel --scenario nominal
 render panel-cpu    panel --scenario nominal --open cpu
+render panel-network panel --scenario nominal --open network
 render panel-alert  panel --scenario underLoad --open memory
 render panel-apps   panel --scenario underLoad --open processes
 MUSTATS_RENDER_RECAP=360 render panel-recap panel --scenario nominal
@@ -48,15 +48,16 @@ MUSTATS_RENDER_TAB=chip  render panel-chip  panel --scenario nominal
 MUSTATS_RENDER_TAB=chip  render panel-chip-load panel --scenario underLoad
 unset MUSTATS_RENDER_CHIP
 
-# Every tool at once: a timed keep-awake session, the fans at 40%, a monitor, two apps
-# with their own volume, an external disk and two USB-C cables. Then the settings that
+# Every tool at once: a timed keep-awake session, the fans at 40%, a monitor, apps with
+# their own volume and output, headphones, an external disk and a USB-C cable. Then the settings that
 # choose the tools.
 export MUSTATS_RENDER_AWAKE=163 MUSTATS_RENDER_FANS=1 MUSTATS_RENDER_SOUND=1 \
-  MUSTATS_RENDER_MONITOR=70 MUSTATS_RENDER_DISK=held MUSTATS_RENDER_CABLE=1
+  MUSTATS_RENDER_MONITOR=70 MUSTATS_RENDER_DISK=held MUSTATS_RENDER_CABLE=1 \
+  MUSTATS_RENDER_MICROPHONE=mac
 MUSTATS_RENDER_TAB=tools render panel-tools panel --scenario nominal
 MUSTATS_SETTINGS_TAB=tools render settings-tools settings --scenario nominal
 unset MUSTATS_RENDER_AWAKE MUSTATS_RENDER_FANS MUSTATS_RENDER_SOUND \
-  MUSTATS_RENDER_MONITOR MUSTATS_RENDER_DISK MUSTATS_RENDER_CABLE
+  MUSTATS_RENDER_MONITOR MUSTATS_RENDER_DISK MUSTATS_RENDER_CABLE MUSTATS_RENDER_MICROPHONE
 MUSTATS_SETTINGS_TAB=menuBar MUSTATS_RINGS=1 \
   one "$DOCS/settings-menubar.png" settings --scale 2 --dark --scenario nominal
 

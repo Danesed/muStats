@@ -13,7 +13,10 @@ headings exactly as they are below.
 - Monitor, in Tools: brightness and volume of external monitors that accept DDC/CI. Needs
   Apple silicon.
 - Microphone, in Tools: one switch mutes every microphone, for every app. A pill in the
-  menu bar shows it, and you can give it a shortcut.
+  menu bar shows it, and you can give it a shortcut. With Bluetooth headphones, it can
+  keep the Mac's microphone in use, so the headphones keep their sound quality.
+- Sound by App also chooses where each app plays: the Mac, a monitor or headphones.
+- Network lists the apps that use the network now, with the download and upload of each.
 - Keyboard Lock, in Tools: turns the keys off so you can clean them. Hold the button on
   screen to unlock. It unlocks by itself after 5 minutes.
 - USB-C Cable, in Tools: the speed and power of each connected cable. On a hub or a
@@ -26,7 +29,8 @@ headings exactly as they are below.
   it opens.
 - A letter beside each app says which cores it runs on: P for performance, E for
   efficiency, S for the super cores of an M5.
-- Trackpad feedback: one tap for each gesture. Turn it off in Settings > General.
+- Trackpad feedback: a light tap when you press a button and at each stop of a slider, a
+  firm one where the slider lands. Turn it off in Settings > General.
 
 ### Improved
 

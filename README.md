@@ -61,6 +61,7 @@ behaves differently, please [open an issue](https://github.com/Danesed/muStats/i
 - **Apps, not processes:** one row per app, with its helpers added up. A letter shows which
   cores it runs on. Quit it, force quit it, or move it to the efficiency cores, once or
   each time it opens.
+- **Who uses the network:** the apps that download and upload now, with the speed of each.
 - **Today:** the last 24 hours of CPU, with the notable moments marked.
 - **Chip:** a drawing of your processor, from M1 to M6, lit by its real load. The position
   of the blocks is illustrative.
@@ -77,8 +78,8 @@ A tab in the panel. Choose the tools and their order in Settings > Tools.
 | **Keep Awake** | From 15 minutes to Always, or until an app quits. Also with the lid closed: it stops at 20% battery or if the Mac gets hot. | Helper, for the closed lid |
 | **Fans** | Speed from Auto to Max. | Apple silicon, helper |
 | **Monitor** | Brightness and volume of external monitors. | Apple silicon, DDC/CI |
-| **Sound by App** | A volume for each app that is playing. | System Audio Recording permission |
-| **Microphone** | Mutes every microphone, for every app. | |
+| **Sound by App** | A volume for each app that is playing, and where it plays: the Mac, a monitor or headphones. | System Audio Recording permission |
+| **Microphone** | Mutes every microphone, for every app. With Bluetooth headphones, can keep the Mac's microphone in use. | |
 | **Keyboard Lock** | Turns the keys off so you can clean them. | |
 | **Eject Disks** | Ejects external disks and names the app that blocks one. | |
 | **USB-C Cable** | Speed and power of each connected cable, and the speed of each device on a hub. | Apple silicon |
