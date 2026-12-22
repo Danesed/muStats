@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>μStats: a lightweight system monitor for the Mac menu bar</title>
-<meta name="description" content="μStats shows CPU, memory, GPU, network, disk, battery and temperature in the Mac menu bar. It names the app behind a high reading and knows what is usual for your Mac. Free and open source.">
+<meta name="description" content="CPU, memory, GPU, network, disk, battery and temperature in the Mac menu bar, with the app behind each high reading and tools to act on it. Free and open source.">
 <meta property="og:title" content="μStats">
 <meta property="og:description" content="A lightweight system monitor for the Mac menu bar. Free and open source.">
 <meta property="og:image" content="https://danesed.github.io/muStats/assets/hero.png">
@@ -124,6 +124,11 @@
   .panel { border-radius: var(--card); padding: clamp(24px, 4vw, 52px); display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 380px); gap: clamp(24px, 5vw, 72px); align-items: center; overflow: hidden; background: var(--surface); }
   .panel.sand { background: var(--sand); }
   .panel.slate { background: var(--slate); }
+  .tools { margin: 0; display: grid; }
+  .tools div { padding: 13px 0; border-top: 1px solid var(--line); }
+  .tools div:first-child { border-top: 0; }
+  .tools dt { font: 400 1.25rem/1.2 var(--serif); letter-spacing: -0.02em; }
+  .tools dd { margin: 3px 0 0; color: var(--ink-2); font-size: .95rem; }
   .panel .text { display: grid; gap: 16px; align-content: center; }
   .panel .view { max-height: 400px; align-self: end; margin-bottom: calc(-1 * clamp(24px, 4vw, 52px)); -webkit-mask-image: linear-gradient(#000 78%, transparent); mask-image: linear-gradient(#000 78%, transparent); }
   .panel .view.tail { display: flex; align-items: flex-end; height: 400px; margin-bottom: 0; align-self: center; -webkit-mask-image: linear-gradient(transparent, #000 22%); mask-image: linear-gradient(transparent, #000 22%); }
@@ -137,6 +142,8 @@
   .tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-top: clamp(28px, 4vw, 52px); }
   .tile { background: var(--surface); border-radius: var(--card); padding: clamp(22px, 3vw, 36px); display: grid; gap: 12px; align-content: start; overflow: hidden; min-width: 0; }
   .tile.wide { grid-column: 1 / -1; }
+  .tile.split { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; align-items: center; }
+  .tile .text { display: grid; gap: 12px; }
   .tile ul { margin: 0; padding-left: 1.1em; color: var(--ink-2); display: grid; gap: 6px; font-size: .95rem; }
   .tile .view { margin-top: 14px; justify-self: center; max-height: 330px; margin-bottom: calc(-1 * clamp(22px, 3vw, 36px)); -webkit-mask-image: linear-gradient(#000 80%, transparent); mask-image: linear-gradient(#000 80%, transparent); }
   .tile .view.whole { max-height: none; margin-bottom: 0; -webkit-mask-image: none; mask-image: none; }
@@ -144,7 +151,7 @@
   .strips .shot img { height: 30px; width: auto; border-radius: 8px; filter: none; }
   .term { margin-top: 14px; font: .78rem/1.6 var(--mono); background: var(--ink); color: var(--bg); border-radius: 16px; padding: 16px 18px; overflow-x: auto; white-space: pre; }
   .term b { font-weight: 500; opacity: .55; }
-  @media (max-width: 800px) { .tiles { grid-template-columns: 1fr; } }
+  @media (max-width: 800px) { .tiles, .tile.split { grid-template-columns: 1fr; } }
 
   /* Statement and facts */
   .statement { text-align: center; }
@@ -207,6 +214,7 @@
     <nav aria-label="Sections">
       <a href="#answers" data-it="Cosa fa">What it does</a>
       <a href="#views" data-it="Viste">Views</a>
+      <a href="#tools" data-it="Strumenti">Tools</a>
       <a href="#install" data-it="Installa">Install</a>
       <a href="#faq" data-it="Domande">FAQ</a>
       <a href="https://github.com/Danesed/muStats">GitHub</a>
@@ -226,7 +234,7 @@
     <div class="hero-copy">
       <span class="status"><i class="dot"></i><span data-it="Tutto nella norma">Everything looks normal</span></span>
       <h1 data-it="Il tuo Mac,<br>in un colpo d'occhio">Your Mac,<br>in one glance</h1>
-      <p class="body" data-it="μStats è un monitor di sistema leggero per la barra dei menu. Dice se tutto va bene, quale app è la causa quando non va bene, e cosa è normale per questo Mac a quest'ora.">μStats is a lightweight system monitor for the menu bar. It tells you if all is well, which app is the cause when it is not, and what is usual for this Mac at this hour.</p>
+      <p class="body" data-it="Un monitor di sistema leggero per la barra dei menu. Dice quale app causa un valore alto e ha gli strumenti per intervenire.">A lightweight system monitor for the menu bar. It names the app behind a high reading, and has tools to act on it.</p>
       <div class="actions">
         <a class="pill solid" href="https://github.com/Danesed/muStats/releases/latest/download/muStats.dmg"><span data-it="Scarica per macOS">Download for macOS</span> <small id="version"></small></a>
         <a class="pill" href="https://github.com/Danesed/muStats" rel="noopener">★ <span data-it="Metti una stella su GitHub">Star on GitHub</span> <span class="count" id="stars" hidden></span></a>
@@ -238,10 +246,10 @@
       <div class="menubar" aria-hidden="true">
         <div class="apps"><b>Finder</b><span>File</span><span>Edit</span><span>View</span><span>Go</span><span>Window</span><span>Help</span></div>
         <span class="shot"><img class="for-light" loading="lazy" src="shots/light/menubar-rings.png" width="194" alt="" data-it-alt=""><img class="for-dark" loading="lazy" src="shots/dark/menubar-rings.png" width="194" alt="" data-it-alt=""></span>
-        <span class="clock">Thu 12 Nov&nbsp; 9:41</span>
+        <span class="clock">Tue 22 Dec&nbsp; 9:41</span>
       </div>
       <div class="windows">
-        <div class="col"><span class="shot"><img class="for-light" loading="lazy" src="shots/light/panel-chip.png" width="380" alt="Chip view: the die with its cores and GPU, and the memory modules beside it" data-it-alt="Vista Chip: il die con core e GPU, e i moduli di memoria accanto"><img class="for-dark" loading="lazy" src="shots/dark/panel-chip.png" width="380" alt="Chip view: the die with its cores and GPU, and the memory modules beside it" data-it-alt="Vista Chip: il die con core e GPU, e i moduli di memoria accanto"></span> <span class="shot"><img class="for-light" loading="lazy" src="shots/light/panel-today.png" width="380" alt="Today view: CPU over the last 24 hours with one event marked" data-it-alt="Vista Oggi: CPU nelle ultime 24 ore con un evento segnato"><img class="for-dark" loading="lazy" src="shots/dark/panel-today.png" width="380" alt="Today view: CPU over the last 24 hours with one event marked" data-it-alt="Vista Oggi: CPU nelle ultime 24 ore con un evento segnato"></span></div>
+        <div class="col"><span class="shot"><img class="for-light" loading="lazy" src="shots/light/panel-chip.png" width="380" alt="Chip view: the die with its cores and GPU, and the memory modules beside it" data-it-alt="Vista Chip: il die con core e GPU, e i moduli di memoria accanto"><img class="for-dark" loading="lazy" src="shots/dark/panel-chip.png" width="380" alt="Chip view: the die with its cores and GPU, and the memory modules beside it" data-it-alt="Vista Chip: il die con core e GPU, e i moduli di memoria accanto"></span> <span class="shot"><img class="for-light" loading="lazy" src="shots/light/panel-tools.png" width="380" alt="Tools: a card for each tool, with Keep Awake on and the fans at 40%" data-it-alt="Strumenti: una scheda per ogni strumento, con Mac sveglio acceso e le ventole al 40%"><img class="for-dark" loading="lazy" src="shots/dark/panel-tools.png" width="380" alt="Tools: a card for each tool, with Keep Awake on and the fans at 40%" data-it-alt="Strumenti: una scheda per ogni strumento, con Mac sveglio acceso e le ventole al 40%"></span></div>
         <div class="col"><span class="shot"><img class="for-light" loading="lazy" src="shots/light/panel-cpu.png" width="380" alt="The panel with the CPU module open: cores, apps and history" data-it-alt="Il pannello con il modulo CPU aperto: core, app e storia"><img class="for-dark" loading="lazy" src="shots/dark/panel-cpu.png" width="380" alt="The panel with the CPU module open: cores, apps and history" data-it-alt="Il pannello con il modulo CPU aperto: core, app e storia"></span></div>
       </div>
     </div>
@@ -250,14 +258,14 @@
 
 <section id="answers">
   <div class="wrap">
-    <p class="label" data-it="Tre domande, un secondo">Three questions, one second</p>
-    <h2 style="max-width:16ch; margin-top:14px" data-it="Un monitor mostra numeri. μStats dà risposte.">A monitor shows numbers. μStats gives answers.</h2>
+    <p class="label" data-it="Il pannello">The panel</p>
+    <h2 style="max-width:18ch; margin-top:14px" data-it="Vedi cosa è alto, e quale app lo causa.">See what is high, and which app causes it.</h2>
     <div class="stack">
       <article class="panel">
         <div class="text">
           <p class="label q"><i style="background:var(--calm)"></i><span data-it="Riga di stato">Status line</span></p>
           <h3 data-it="Va tutto bene?">Is all well?</h3>
-          <p class="body" data-it="La prima riga del pannello lo dice a parole. Quando una riga richiede attenzione, le altre si attenuano. Se ora tutto è calmo, la riga dice cosa è successo mentre il pannello era chiuso.">The first line of the panel says so in words. When one row needs attention, the others step back. If all is calm now, the line says what happened while the panel was closed.</p>
+          <p class="body" data-it="La prima riga del pannello lo dice a parole. Quando tutto è calmo, dice cosa è successo mentre il pannello era chiuso.">The first line of the panel says it in words. When all is calm, it says what happened while the panel was closed.</p>
           <p class="say"><b data-it="Picco CPU 85%">CPU peaked at 85%</b> <span data-it="alle 20:31">at 20:31</span> &nbsp;swift-frontend</p>
         </div>
         <span class="shot view"><img class="for-light" loading="lazy" src="shots/light/panel-recap.png" width="380" alt="The panel when calm: the status line says what happened while it was closed" data-it-alt="Il pannello a riposo: la riga di stato dice cosa è successo mentre era chiuso"><img class="for-dark" loading="lazy" src="shots/dark/panel-recap.png" width="380" alt="The panel when calm: the status line says what happened while it was closed" data-it-alt="Il pannello a riposo: la riga di stato dice cosa è successo mentre era chiuso"></span>
@@ -265,8 +273,8 @@
       <article class="panel sand">
         <div class="text">
           <p class="label q"><i style="background:var(--alert)"></i><span data-it="App, non processi">Apps, not processes</span></p>
-          <h3 data-it="Di chi è la colpa?">Who is to blame?</h3>
-          <p class="body" data-it="μStats somma tutti i processi di un'app. Quaranta helper del browser diventano una riga, con CPU, memoria ed energia fianco a fianco. Un clic su una colonna ordina la lista.">μStats adds up every process of an app. Forty browser helpers become one row, with CPU, memory and energy side by side. A click on a column ranks the list.</p>
+          <h3 data-it="Quale app è?">Which app is it?</h3>
+          <p class="body" data-it="Una riga per app, con tutti i suoi processi sommati. La lettera dopo il nome dice su quali core lavora: prestazioni o efficienza.">One row per app, with all its processes added up. The letter after the name shows which cores it runs on: performance or efficiency.</p>
           <p class="say"><b>Google Chrome</b> <span>×41</span> &nbsp;99% &nbsp;8.2 GB &nbsp;4.5 W</p>
         </div>
         <span class="shot view tail"><img class="for-light" loading="lazy" src="shots/light/panel-apps.png" width="380" alt="Top Processes: one row per app with CPU, memory and energy" data-it-alt="Processi principali: una riga per app con CPU, memoria ed energia"><img class="for-dark" loading="lazy" src="shots/dark/panel-apps.png" width="380" alt="Top Processes: one row per app with CPU, memory and energy" data-it-alt="Processi principali: una riga per app con CPU, memoria ed energia"></span>
@@ -274,8 +282,8 @@
       <article class="panel slate">
         <div class="text">
           <p class="label q"><i style="background:var(--notice)"></i><span data-it="L'abituale di questo Mac">This Mac's usual</span></p>
-          <h3 data-it="È normale per questo Mac?">Is this normal for this Mac?</h3>
-          <p class="body" data-it="μStats impara da 30 giorni di storia dove sta di solito questo Mac a ogni ora. I grafici mostrano quella fascia, e la riga di stato la cita accanto al valore.">μStats learns from 30 days of history where this Mac usually sits at each hour. Charts draw that range, and the status line quotes it beside the reading.</p>
+          <h3 data-it="È normale per questo Mac?">Is it normal for this Mac?</h3>
+          <p class="body" data-it="μStats confronta ogni valore con la stessa ora degli ultimi 30 giorni. I grafici mostrano la fascia abituale.">μStats compares each reading with the same hour of the last 30 days. The charts draw the usual range.</p>
           <p class="say"><b data-it="Pressione memoria 88%">Memory pressure 88%</b> <span data-it="di solito 23%">usually 23%</span></p>
         </div>
         <span class="shot view"><img class="for-light" loading="lazy" src="shots/light/panel-alert.png" width="380" alt="The panel under load, with the usual value and the app behind the reading" data-it-alt="Il pannello sotto carico, con il valore abituale e l'app responsabile"><img class="for-dark" loading="lazy" src="shots/dark/panel-alert.png" width="380" alt="The panel under load, with the usual value and the app behind the reading" data-it-alt="Il pannello sotto carico, con il valore abituale e l'app responsabile"></span>
@@ -287,18 +295,18 @@
 <section id="views">
   <div class="wrap">
     <p class="label" data-it="Le viste">The views</p>
-    <h2 style="max-width:18ch; margin-top:14px" data-it="Costruito per stare nella barra dei menu.">Built to live in the menu bar.</h2>
+    <h2 style="max-width:18ch; margin-top:14px" data-it="Mostra ciò che ti serve, nascondi il resto.">Show what you need, hide the rest.</h2>
     <div class="tiles">
       <article class="tile wide">
         <p class="label" data-it="Barra dei menu">Menu bar</p>
         <h3 data-it="17 metriche, nello stile che preferisci">17 metrics, in the style you prefer</h3>
-        <p class="body" data-it="Anelli, barre, testo, grafici e indicatori, in un elemento o in più elementi. Sei serie di colori per gli anelli, oppure i tuoi colori. Una piccola pill per ogni strumento acceso.">Rings, bars, text, graphs and indicators, in one item or several. Six colour sets for the rings, or your own colours. A small pill for each tool that is on.</p>
+        <p class="body" data-it="Anelli, barre, testo, grafici e indicatori, in un elemento o in più elementi, con i tuoi colori. Una piccola pill mostra ogni strumento acceso.">Rings, bars, text, graphs and indicators, in one item or several, in your colours. A small pill shows each tool that is on.</p>
         <div class="strips"><span class="shot"><img class="for-light" loading="lazy" src="shots/light/menubar-base.png" width="162" alt="CPU, memory and disk bars, temperature and network" data-it-alt="Barre di CPU, memoria e disco, temperatura e rete"><img class="for-dark" loading="lazy" src="shots/dark/menubar-base.png" width="162" alt="CPU, memory and disk bars, temperature and network" data-it-alt="Barre di CPU, memoria e disco, temperatura e rete"></span> <span class="shot"><img class="for-light" loading="lazy" src="shots/light/menubar-rings.png" width="194" alt="Rings next to temperature and network" data-it-alt="Anelli accanto a temperatura e rete"><img class="for-dark" loading="lazy" src="shots/dark/menubar-rings.png" width="194" alt="Rings next to temperature and network" data-it-alt="Anelli accanto a temperatura e rete"></span> <span class="shot"><img class="for-light" loading="lazy" src="shots/light/menubar-graphs.png" width="268" alt="Graphs, mini graphs and status dots" data-it-alt="Grafici, mini grafici e indicatori di stato"><img class="for-dark" loading="lazy" src="shots/dark/menubar-graphs.png" width="268" alt="Graphs, mini graphs and status dots" data-it-alt="Grafici, mini grafici e indicatori di stato"></span> <span class="shot"><img class="for-light" loading="lazy" src="shots/light/menubar-icons.png" width="347" alt="Icons with text and the battery indicator" data-it-alt="Icone con testo e indicatore della batteria"><img class="for-dark" loading="lazy" src="shots/dark/menubar-icons.png" width="347" alt="Icons with text and the battery indicator" data-it-alt="Icone con testo e indicatore della batteria"></span> <span class="shot"><img class="for-light" loading="lazy" src="shots/light/menubar-tools.png" width="274" alt="The pills of the tools that are on: keep awake with the lid closed, 2h 59 left, and the fans at 40%" data-it-alt="Le pill degli strumenti attivi: Mac sveglio con il coperchio chiuso, 2h 59 rimaste, e ventole al 40%"><img class="for-dark" loading="lazy" src="shots/dark/menubar-tools.png" width="274" alt="The pills of the tools that are on: keep awake with the lid closed, 2h 59 left, and the fans at 40%" data-it-alt="Le pill degli strumenti attivi: Mac sveglio con il coperchio chiuso, 2h 59 rimaste, e ventole al 40%"></span></div>
       </article>
       <article class="tile">
         <p class="label">Chip</p>
-        <h3 data-it="Il processore, acceso dal carico reale">The processor, lit by its real load</h3>
-        <p class="body" data-it="Il die con i suoi core, la GPU e i moduli di memoria accanto. Ogni core si accende con il suo carico.">The die with its cores, the GPU and the memory modules beside it. Every core glows with its own load.</p>
+        <h3 data-it="Il tuo processore, acceso dal carico reale">Your processor, lit by its real load</h3>
+        <p class="body" data-it="Ogni chip da M1 a M6 ha il suo disegno, con i suoi core, la GPU e la memoria.">Each chip from M1 to M6 has its own drawing, with its cores, GPU and memory.</p>
         <span class="shot view whole"><img class="for-light" loading="lazy" src="shots/light/panel-chip-load.png" width="380" alt="Chip view under load: every core lit, memory modules almost full" data-it-alt="Vista Chip sotto carico: tutti i core accesi, moduli di memoria quasi pieni"><img class="for-dark" loading="lazy" src="shots/dark/panel-chip-load.png" width="380" alt="Chip view under load: every core lit, memory modules almost full" data-it-alt="Vista Chip sotto carico: tutti i core accesi, moduli di memoria quasi pieni"></span>
       </article>
       <article class="tile">
@@ -315,29 +323,20 @@
           <li data-it="Storia da 5 minuti a 30 giorni.">History from 5 minutes to 30 days.</li>
           <li data-it="Previsione: tra quanti giorni il disco sarà pieno.">Forecast: how many days until the disk is full.</li>
         </ul>
-        <span class="shot view"><img class="for-light" loading="lazy" src="shots/light/panel-now.png" width="380" alt="The panel with every module closed" data-it-alt="Il pannello con tutti i moduli chiusi"><img class="for-dark" loading="lazy" src="shots/dark/panel-now.png" width="380" alt="The panel with every module closed" data-it-alt="Il pannello con tutti i moduli chiusi"></span>
-      </article>
-      <article class="tile">
-        <p class="label" data-it="Strumenti">Tools</p>
-        <h3 data-it="Le cose che μStats fa per te">The things μStats does for you</h3>
-        <ul>
-          <li data-it="Mac sveglio da 15 minuti a sempre, anche con il coperchio chiuso: si ferma da solo al 20% di batteria o se il Mac si scalda.">Keep the Mac awake from 15 minutes to Always, with the lid closed too: it stops on its own at 20% battery or if the Mac gets hot.</li>
-          <li data-it="Velocità delle ventole da Auto a Max, su Apple silicon.">Fan speed from Auto to Max, on Apple silicon.</li>
-          <li data-it="Volume per app, da Muto a 100%. Spento di default: da spento non costa nulla.">Sound by app, from Mute to 100%. Off by default: off, it costs nothing.</li>
-        </ul>
-        <span class="shot view whole"><img class="for-light" loading="lazy" src="shots/light/panel-tools.png" width="380" alt="Tools: keep awake with 2h 43m left, fans at 40%, two apps with their own volume" data-it-alt="Strumenti: Mac sveglio con 2h 43m rimaste, ventole al 40%, due app con il proprio volume"><img class="for-dark" loading="lazy" src="shots/dark/panel-tools.png" width="380" alt="Tools: keep awake with 2h 43m left, fans at 40%, two apps with their own volume" data-it-alt="Strumenti: Mac sveglio con 2h 43m rimaste, ventole al 40%, due app con il proprio volume"></span>
+        <span class="shot view whole"><img class="for-light" loading="lazy" src="shots/light/panel-now.png" width="380" alt="The panel with every module closed" data-it-alt="Il pannello con tutti i moduli chiusi"><img class="for-dark" loading="lazy" src="shots/dark/panel-now.png" width="380" alt="The panel with every module closed" data-it-alt="Il pannello con tutti i moduli chiusi"></span>
       </article>
       <article class="tile">
         <p class="label" data-it="Processi">Processes</p>
-        <h3 data-it="Dal colpevole all'azione">From the culprit to the fix</h3>
+        <h3 data-it="Chiudila, o alleggeriscila">Quit it, or make it lighter</h3>
         <ul>
           <li data-it="Chiudi un'app dalla sua riga, o forzane la chiusura dopo una conferma.">Quit an app from its row, or force quit it after a confirmation.</li>
-          <li data-it="Sposta un processo sui core di efficienza: meno calore e meno ventole, senza chiuderlo.">Move a process to the efficiency cores: less heat and fan noise, without quitting it.</li>
-          <li data-it="I processi di sistema e di altri utenti restano intoccati.">System processes and other users' processes are left alone.</li>
+          <li data-it="Spostala sui core di efficienza, una volta o a ogni apertura: meno calore e meno rumore.">Move it to the efficiency cores, once or each time it opens: less heat and fan noise.</li>
+          <li data-it="μStats non tocca mai i processi di sistema.">μStats never touches system processes.</li>
         </ul>
         <span class="shot view whole"><img class="for-light" loading="lazy" src="shots/light/panel-actions.png" width="380" alt="Top Processes asking before it force quits Xcode, Chrome on the efficiency cores" data-it-alt="Top Processes chiede conferma prima di forzare la chiusura di Xcode, Chrome sui core di efficienza"><img class="for-dark" loading="lazy" src="shots/dark/panel-actions.png" width="380" alt="Top Processes asking before it force quits Xcode, Chrome on the efficiency cores" data-it-alt="Top Processes chiede conferma prima di forzare la chiusura di Xcode, Chrome sui core di efficienza"></span>
       </article>
-      <article class="tile">
+      <article class="tile wide split">
+        <div class="text">
         <p class="label" data-it="E inoltre">And also</p>
         <h3 data-it="Avvisi e riga di comando">Alerts and a command line</h3>
         <ul>
@@ -345,6 +344,7 @@
           <li data-it="Confronto prima e dopo un aggiornamento di macOS.">A comparison of before and after a macOS update.</li>
           <li><code>mustats status</code>, <code>mustats top</code>, <span data-it="output JSON per gli script.">JSON output for scripts.</span></li>
         </ul>
+        </div>
         <div class="term" role="img" aria-label="Output of mustats status"><b>$ mustats status</b>
 CPU         19%  load 4.29
 Memory      20 GB of 24 GB  pressure 59%
@@ -358,13 +358,43 @@ Temperature CPU 55°C  GPU 47°C  fan 2334 RPM</div>
   </div>
 </section>
 
+<section id="tools" style="padding-top:0">
+  <div class="wrap">
+    <p class="label" data-it="Strumenti">Tools</p>
+    <h2 style="max-width:18ch; margin-top:14px" data-it="Otto strumenti, nell'ordine che vuoi.">Eight tools, in the order you want.</h2>
+    <div class="stack">
+      <article class="panel sand">
+        <dl class="tools">
+          <div><dt data-it="Mac sveglio">Keep Awake</dt><dd data-it="Da 15 minuti a sempre, fino alla chiusura di un'app, o con il coperchio chiuso.">From 15 minutes to Always, until an app quits, or with the lid closed.</dd></div>
+          <div><dt data-it="Ventole">Fans</dt><dd data-it="Velocità da Auto a Max.">Speed from Auto to Max.</dd></div>
+          <div><dt data-it="Monitor">Monitor</dt><dd data-it="Luminosità e volume dei monitor esterni.">Brightness and volume of external monitors.</dd></div>
+          <div><dt data-it="Audio per app">Sound by App</dt><dd data-it="Un volume per ogni app in riproduzione.">A volume for each app that is playing.</dd></div>
+          <div><dt data-it="Microfono">Microphone</dt><dd data-it="Un interruttore spegne tutti i microfoni.">One switch mutes every microphone.</dd></div>
+          <div><dt data-it="Blocco tastiera">Keyboard Lock</dt><dd data-it="Tasti spenti, per pulirli.">Keys off, so you can clean them.</dd></div>
+          <div><dt data-it="Espelli dischi">Eject Disks</dt><dd data-it="Dice quale app blocca un disco, e la chiude.">Names the app that blocks a disk, and quits it.</dd></div>
+          <div><dt data-it="Cavo USB-C">USB-C Cable</dt><dd data-it="La velocità e la potenza del tuo cavo.">The speed and power your cable can carry.</dd></div>
+        </dl>
+        <span class="shot"><img class="for-light" loading="lazy" src="shots/light/panel-tools.png" width="380" alt="Tools: a card for each tool, with Keep Awake on and the fans at 40%" data-it-alt="Strumenti: una scheda per ogni strumento, con Mac sveglio acceso e le ventole al 40%"><img class="for-dark" loading="lazy" src="shots/dark/panel-tools.png" width="380" alt="Tools: a card for each tool, with Keep Awake on and the fans at 40%" data-it-alt="Strumenti: una scheda per ogni strumento, con Mac sveglio acceso e le ventole al 40%"></span>
+      </article>
+      <article class="panel slate">
+        <div class="text">
+          <h3 data-it="Scegli e riordina">Choose and reorder</h3>
+          <p class="body" data-it="Un clic mostra o nasconde uno strumento, un trascinamento lo sposta. I moduli del pannello funzionano allo stesso modo.">Click to show or hide a tool, drag to move it. The modules of the panel work the same way.</p>
+          <p class="fine" data-it="Monitor, ventole e cavo USB-C richiedono Apple silicon.">Monitor, Fans and USB-C Cable need Apple silicon.</p>
+        </div>
+        <span class="shot"><img class="for-light" loading="lazy" src="shots/light/panel-arrange.png" width="380" alt="The list of tools, with a tick for each one that is shown and a handle to drag it" data-it-alt="L'elenco degli strumenti, con un segno di spunta per quelli visibili e una maniglia per spostarli"><img class="for-dark" loading="lazy" src="shots/dark/panel-arrange.png" width="380" alt="The list of tools, with a tick for each one that is shown and a handle to drag it" data-it-alt="L'elenco degli strumenti, con un segno di spunta per quelli visibili e una maniglia per spostarli"></span>
+      </article>
+    </div>
+  </div>
+</section>
+
 <section class="statement" id="facts">
   <div class="wrap">
-    <h2 data-it="μStats è fatto per costare quasi nulla al tuo Mac, e per non chiederti nulla.">μStats is built to cost your Mac next to nothing, and to ask nothing of you.</h2>
+    <h2 data-it="Leggero per il Mac. Gratis. Nessun account.">Light on your Mac. Free. No account.</h2>
     <div class="facts">
-      <div class="fact"><p class="label" data-it="Costo per il Mac">Cost to your Mac</p><p data-it="Meno dell'1% di un core in media e circa 23 MB di memoria a pannello chiuso, misurati su un M4 Pro.">Under 1% of one core on average and about 23 MB of memory with the panel closed, measured on an M4 Pro.</p></div>
-      <div class="fact"><p class="label" data-it="Prezzo">Price</p><p data-it="Gratis. Nessun account, nessuna pubblicità. Licenza MIT.">Free. No account, no ads. MIT license.</p></div>
-      <div class="fact"><p class="label" data-it="I tuoi dati">Your data</p><p data-it="Restano sul Mac. Nessuna statistica d'uso. L'app cerca gli aggiornamenti su GitHub e, con i dettagli di Rete aperti, misura la latenza verso Apple. La ricerca dell'IP pubblico è spenta di default.">They stay on your Mac. No analytics. The app looks for updates on GitHub and, with the Network details open, times a request to Apple. The public IP lookup is off by default.</p></div>
+      <div class="fact"><p class="label" data-it="Costo per il Mac">Cost to your Mac</p><p data-it="Meno dell'1% di un core in media e circa 25 MB di memoria a pannello chiuso, misurati su un M4 Pro.">Under 1% of one core on average and about 25 MB of memory with the panel closed, measured on an M4 Pro.</p></div>
+      <div class="fact"><p class="label" data-it="Prezzo">Price</p><p data-it="Gratis, senza pubblicità. Licenza MIT.">Free, with no ads. MIT license.</p></div>
+      <div class="fact"><p class="label" data-it="I tuoi dati">Your data</p><p data-it="Restano sul Mac. Nessuna statistica d'uso. L'app chiede gli aggiornamenti a GitHub e, con i dettagli di Rete aperti, misura una richiesta ad Apple.">They stay on your Mac. No analytics. The app asks GitHub for updates and, with the Network details open, times a request to Apple.</p></div>
       <div class="fact"><p class="label" data-it="Requisiti">Requires</p><p data-it="macOS 14 (Sonoma) o successivo. Apple silicon e Intel.">macOS 14 (Sonoma) or later. Apple silicon and Intel.</p></div>
       <div class="fact"><p class="label" data-it="Aggiornamenti">Updates</p><p data-it="Dentro l'app, verificati con la chiave del progetto.">Inside the app, verified with the project's signing key.</p></div>
       <div class="fact"><p class="label" data-it="Lingue">Languages</p><p data-it="Inglese e italiano.">English and Italian.</p></div>
@@ -401,11 +431,11 @@ Temperature CPU 55°C  GPU 47°C  fan 2334 RPM</div>
   <div class="wrap">
     <h2 style="text-align:center" data-it="Domande frequenti">Questions</h2>
     <div class="faq">
-      <details><summary data-it="È davvero gratis?">Is it really free?</summary><p data-it="Sì. Tutte le funzioni sono gratis e il codice è aperto con licenza MIT. Se vuoi, puoi sostenere il progetto con una stella o una donazione.">Yes. Every feature is free and the source is open under the MIT license. If you want, you can support the project with a star or a donation.</p></details>
-      <details><summary data-it="Quanto pesa sul Mac?">How much does it cost my Mac?</summary><p data-it="Meno dell'1% di un core in media e circa 23 MB a pannello chiuso, su un M4 Pro. μStats legge meno spesso quando il Mac è calmo, quando la barra dei menu è coperta e in modalità Risparmio energia. I test del progetto falliscono se un percorso critico supera il suo tempo massimo.">Under 1% of one core on average and about 23 MB with the panel closed, on an M4 Pro. μStats reads less often when the Mac is calm, when the menu bar is covered and in Low Power Mode. The project's tests fail if a hot path goes over its time budget.</p></details>
+      <details><summary data-it="È davvero gratis?">Is it really free?</summary><p data-it="Sì. Tutte le funzioni sono gratis, e il codice è aperto con licenza MIT.">Yes. Every feature is free, and the source is open under the MIT license.</p></details>
+      <details><summary data-it="Quanto pesa sul Mac?">How much does it cost my Mac?</summary><p data-it="Meno dell'1% di un core in media e circa 25 MB a pannello chiuso, su un M4 Pro. μStats legge meno spesso quando il Mac è calmo, quando la barra dei menu è coperta e in modalità Risparmio energia. I test del progetto falliscono se un percorso critico supera il suo tempo massimo.">Under 1% of one core on average and about 25 MB with the panel closed, on an M4 Pro. μStats reads less often when the Mac is calm, when the menu bar is covered and in Low Power Mode. The project's tests fail if a hot path goes over its time budget.</p></details>
       <details><summary data-it="Funziona sui Mac Intel?">Does it work on Intel Macs?</summary><p data-it="Il download contiene il codice per Apple silicon e per Intel. La versione Intel è stata provata su un Mac Intel con macOS 15 Sequoia: se sul tuo si comporta in modo diverso, apri una segnalazione su GitHub.">The download contains code for Apple silicon and for Intel. The Intel build has been tested on one Intel Mac, with macOS 15 Sequoia: if yours behaves differently, open an issue on GitHub.</p></details>
       <details><summary data-it="Perché macOS blocca il primo avvio?">Why does macOS block the first launch?</summary><p data-it="Perché l'app non ha ancora la notarizzazione Apple. Con Homebrew il blocco non compare. Con il download diretto, segui il passo 3 qui sopra.">Because the app is not notarized by Apple yet. With Homebrew the block does not appear. With the direct download, follow step 3 above.</p></details>
-      <details><summary data-it="Perché alcuni strumenti chiedono la password o un permesso?">Why do some tools ask for a password or a permission?</summary><p data-it="Le letture non chiedono nulla. Due strumenti, entrambi facoltativi, sì. Ventole e Mac sveglio con il coperchio chiuso usano un piccolo helper di sistema, perché solo root può farlo: macOS chiede la password una volta, e lo rimuovi quando vuoi. Il volume per app è spento di default; se lo accendi, macOS chiede il permesso Registrazione audio di sistema. L'audio non viene mai registrato.">The readings ask for nothing. Two tools, both optional, do. The fans and keeping the Mac awake with the lid closed use a small system helper, because only root can do that: macOS asks for your password once, and you can remove it at any time. Sound by app is off by default; if you turn it on, macOS asks for the System Audio Recording permission. The sound is never recorded.</p></details>
+      <details><summary data-it="Perché alcuni strumenti chiedono la password o un permesso?">Why do some tools ask for a password or a permission?</summary><p data-it="Solo due strumenti lo chiedono, ed entrambi sono facoltativi. Le ventole e il coperchio chiuso usano un piccolo helper di sistema: macOS chiede la password una volta, e puoi rimuoverlo quando vuoi. Il volume per app chiede il permesso Registrazione audio di sistema. μStats non registra mai l'audio.">Only two tools ask, and both are optional. The fans and the closed lid use a small system helper: macOS asks for your password once, and you can remove it at any time. Sound by App asks for the System Audio Recording permission. μStats never records sound.</p></details>
       <details><summary data-it="Cosa significa «di solito»?">What does "usually" mean?</summary><p data-it="μStats conserva 30 giorni di storia sul tuo Mac. Per ogni ora confronta il valore attuale con la stessa ora dei giorni precedenti. Servono almeno 7 giorni di storia.">μStats keeps 30 days of history on your Mac. For each hour it compares the current reading with the same hour on the earlier days. It needs at least 7 days of history.</p></details>
       <details><summary data-it="Come lo disinstallo?">How do I uninstall it?</summary><p data-it="Con Homebrew: brew uninstall --cask mustats. Altrimenti esci da μStats e sposta l'app nel Cestino.">With Homebrew: <code>brew uninstall --cask mustats</code>. Otherwise quit μStats and move the app to the Trash.</p></details>
     </div>
@@ -416,8 +446,8 @@ Temperature CPU 55°C  GPU 47°C  fan 2334 RPM</div>
   <div class="wrap">
     <div class="support">
       <p class="label" data-it="Sostieni μStats">Support μStats</p>
-      <h2 style="max-width:18ch" data-it="Gratis per sempre. Una stella aiuta altri a trovarlo.">Free for good. A star helps others find it.</h2>
-      <p class="body" data-it="μStats è sviluppato nel tempo libero. Il modo più semplice per aiutare non costa nulla: una stella su GitHub.">μStats is built in spare time. The simplest way to help costs nothing: a star on GitHub.</p>
+      <h2 style="max-width:18ch" data-it="Una stella aiuta altri a trovarlo.">A star helps others find it.</h2>
+      <p class="body" data-it="μStats è gratis e fatto nel tempo libero.">μStats is free and made in spare time.</p>
       <div class="actions">
         <a class="pill solid" href="https://github.com/Danesed/muStats" rel="noopener">★ <span data-it="Metti una stella su GitHub">Star on GitHub</span></a>
         <span id="donate" class="actions" hidden></span>

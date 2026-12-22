@@ -81,8 +81,11 @@ the call site.
 
 ## Screenshots
 
-`docs/screenshots` holds the README images. They are real windows running on fixture
-data, so they show no one's actual processes:
+`Scripts/site-shots.sh` renders every picture of the README and of the website again. They
+are the real views on fixture data, so they show no one's actual processes. Run it after a
+change to the look of the app.
+
+To see the real windows on the same data:
 
 ```sh
 MUSTATS_DEMO=nominal MUSTATS_DEMO_OPEN=panel \
@@ -91,9 +94,10 @@ MUSTATS_DEMO=nominal MUSTATS_DEMO_OPEN=panel \
 
 `MUSTATS_DEMO` takes a scenario (`nominal`, `underLoad`, `charging`, `charged`,
 `degraded`, `pending`). `MUSTATS_DEMO_OPEN` takes `panel`, `settings` or a module to open
-expanded (`cpu`, `memory`, …), `MUSTATS_DEMO_SETTINGS` a `settings.json` to start
-from, and `MUSTATS_DEMO_UPDATE` a version to show as an available update. A demo keeps its settings in a temporary folder and samples, alerts and updates
-nothing. Quit the installed copy first, so only one status item is on screen.
+expanded (`cpu`, `memory`, …), `MUSTATS_DEMO_SETTINGS` a `settings.json` to start from, and
+`MUSTATS_DEMO_UPDATE` a version to show as an available update. A demo keeps its settings
+in a temporary folder and samples, alerts and updates nothing. Quit the installed copy
+first, so only one status item is on screen.
 
 ## Commits
 

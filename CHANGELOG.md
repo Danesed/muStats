@@ -4,6 +4,44 @@ Each release has up to three groups: New, Improved and Fixed. `Scripts/appcast.p
 this file, so the update window and this page always say the same thing. Keep the
 headings exactly as they are below.
 
+## 0.2.8
+
+### New
+
+- Eject Disks, in Tools: when an external disk does not eject, μStats names the app that
+  is using it and lets you quit it. Eject All is there for a hub with several disks.
+- Monitor, in Tools: brightness and volume of external monitors that accept DDC/CI. Needs
+  Apple silicon.
+- Microphone, in Tools: one switch mutes every microphone, for every app. A pill in the
+  menu bar shows it, and you can give it a shortcut.
+- Keyboard Lock, in Tools: turns the keys off so you can clean them. Hold the button on
+  screen to unlock. It unlocks by itself after 5 minutes.
+- USB-C Cable, in Tools: the speed and power of each connected cable. Needs Apple silicon.
+- Keep the Mac awake until an app quits or a process ends.
+- Choose and order your tools: click Customize in the Tools tab. Settings has the same
+  list, and one for the panel modules.
+- Always on Efficiency Cores, in an app's right-click menu: μStats moves the app each time
+  it opens.
+- A letter beside each app says which cores it runs on: P for performance, E for
+  efficiency, S for the super cores of an M5.
+- Trackpad feedback on levers, switches and lists. Turn it off in Settings > General.
+
+### Improved
+
+- Tools has a new look, with one card for each tool.
+- The Chip view draws your own processor, from M1 to M6: its dies, cores, GPU and memory.
+- Core names follow the chip. An M5 Max has super and performance cores, and each kind of
+  an M6 has its own reading.
+- Shorter texts in the whole app, in English and in Italian.
+- While μStats learns what is usual for your Mac, the status line says which day it is on.
+- The open panel does less work for each reading.
+- The moustache in About is redrawn. It has four styles.
+
+### Fixed
+
+- On macOS 15 the panel kept its first height, and an open module had to be scrolled. The
+  window now follows its content.
+
 ## 0.2.7
 
 ### Improved

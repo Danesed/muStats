@@ -15,7 +15,7 @@ A lightweight system monitor for the Mac menu bar.
 
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/hero-light.png">
-  <img src="docs/screenshots/hero.png" alt="μStats: rings in the menu bar and the panel with the Now, Today and Chip views" width="880">
+  <img src="docs/screenshots/hero.png" alt="μStats: rings in the menu bar and the panel with the Now, Chip and Tools views" width="880">
 </picture>
 
 </div>
@@ -50,40 +50,41 @@ behaves differently, please [open an issue](https://github.com/Danesed/muStats/i
 
 ## Features
 
-- **Menu bar:** rings, bars, text, graphs and indicators for 17 metrics, in one item or
+- **Menu bar:** 17 metrics as rings, bars, text, graphs or indicators, in one item or
   several.
-- **Panel:** every module with its details, history charts (5 minutes to 30 days) and
-  the apps using the most CPU, memory, disk or energy.
-- **Summary line:** when something is high, the top of the panel says what and which
-  app, for example "Memory pressure 88%, usually 23%, Google Chrome 8.2 GB". When all is
-  calm it says what you missed while the panel was closed.
-- **This Mac's usual:** μStats learns from 30 days of its own history where this Mac
-  normally sits at each hour. Charts draw that range, and a reading far above it is
-  pointed out even when it is below every fixed threshold.
-- **Apps, not processes:** one row per app with all of its helpers added up, and CPU,
-  memory and energy side by side.
-- **Forecasts:** how many days until the startup disk is full, and how this Mac changed
-  after a macOS update.
-- **Today:** CPU over the last 24 hours, with notable moments marked.
-- **Chip:** the processor drawn as its package, with every core, the GPU and the memory
-  modules lit by their real load.
-- **Alerts:** notifications for CPU, memory pressure, temperature, battery and disk,
-  sent only when a condition lasts, with a cooldown.
-- **Tools:** a tab in the panel, which you can hide.
-  - Keep the Mac awake from 15 minutes to Always, with the lid closed too. It stops on
-    its own at 20% battery or when the Mac gets hot.
-  - Fan speed from Auto to Max, on Apple silicon.
-  - Sound by app: one lever per app that is playing, from Mute to 100%. Off by default,
-    and with it off nothing runs.
-  - The fans and the lid-closed mode go through a small helper you install once with
-    your password and can remove at any time. Sound by app asks once for the System
-    Audio Recording permission; the sound is never recorded.
-  - A small pill in the menu bar for each tool that is on.
-- **Act on the culprit:** quit or force quit an app from its row, or move it to the
-  efficiency cores to cut heat and fan noise without quitting it. System processes and
-  other users' processes are left alone.
+- **Panel:** each module with its details, history from 5 minutes to 30 days, and the apps
+  that use the most CPU, memory, disk or energy. Choose the modules and their order.
+- **Status line:** says what is high and which app causes it, for example "Memory pressure
+  88%, usually 23%, Google Chrome 8.2 GB".
+- **What is usual:** μStats compares each reading with the same hour of the last 30 days on
+  this Mac.
+- **Apps, not processes:** one row per app, with its helpers added up. A letter shows which
+  cores it runs on. Quit it, force quit it, or move it to the efficiency cores, once or
+  each time it opens.
+- **Today:** the last 24 hours of CPU, with the notable moments marked.
+- **Chip:** a drawing of your processor, from M1 to M6, lit by its real load. The position
+  of the blocks is illustrative.
+- **Alerts:** CPU, memory, temperature, battery and disk, only when a condition lasts.
 - **Command line:** `mustats status`, `mustats top`, JSON output for scripts.
 - **Languages:** English and Italian.
+
+## Tools
+
+A tab in the panel. Show the tools you use, in the order you want.
+
+| Tool | What it does | Needs |
+| --- | --- | --- |
+| **Keep Awake** | From 15 minutes to Always, or until an app quits. Also with the lid closed: it stops at 20% battery or if the Mac gets hot. | Helper, for the closed lid |
+| **Fans** | Speed from Auto to Max. | Apple silicon, helper |
+| **Monitor** | Brightness and volume of external monitors. | Apple silicon, DDC/CI |
+| **Sound by App** | A volume for each app that is playing. | System Audio Recording permission |
+| **Microphone** | Mutes every microphone, for every app. | |
+| **Keyboard Lock** | Turns the keys off so you can clean them. | |
+| **Eject Disks** | Ejects external disks and names the app that blocks one. | |
+| **USB-C Cable** | Speed and power of each connected cable. | Apple silicon |
+
+You install the helper once, with your password, and can remove it at any time. μStats
+never records sound. A small pill in the menu bar shows that a tool is on.
 
 ## The menu bar
 
@@ -111,10 +112,10 @@ Icon with text, time left and the battery indicator:
 
 <img src="docs/screenshots/menubar-icons.png" alt="Temperature, fan speed, disk free and uptime with icons, battery time left and battery indicator" height="37">
 
-The pills of the tools that are on, here keep awake with the lid closed and 2h 59 left,
-and the fans at 40%:
+The pills of the tools that are on, here Keep Awake with the lid closed and the fans at
+40%:
 
-<img src="docs/screenshots/menubar-tools.png" alt="Tool pills: keep awake with the lid closed, 2h 59 left, and the fans at 40%" height="37">
+<img src="docs/screenshots/menubar-tools.png" alt="Tool pills: Keep Awake with the lid closed, 2h 59 left, and the fans at 40%" height="37">
 
 Available metrics: CPU usage, temperature and frequency; memory usage and pressure; GPU;
 network up, down or both; disk activity, free space and usage; battery charge, time
@@ -148,10 +149,14 @@ left and power draw; fan speed; uptime.
 
 **Tools**
 
-<img src="docs/screenshots/panel-tools.png" alt="Tools: keep awake with 2h 43m left, fans at 40%, two apps with their own volume" width="380">
+<img src="docs/screenshots/panel-tools.png" alt="Tools: a card for each tool, with Keep Awake on and the fans at 40%" width="380">
 
 </td>
 <td valign="top">
+
+**Choose and order your tools**
+
+<img src="docs/screenshots/panel-arrange.png" alt="The list of tools, with a tick for each one that is shown and a handle to drag it" width="380">
 
 **Quit or move to the efficiency cores**
 
@@ -171,7 +176,7 @@ left and power draw; fan speed; uptime.
 
 **Tools settings**
 
-<img src="docs/screenshots/settings-tools.png" alt="Tools settings: keep awake with a timer, the fan speed, and sound by app" width="420">
+<img src="docs/screenshots/settings-tools.png" alt="Tools settings: the list of tools, Keep Awake, the fans and Sound by App" width="420">
 
 </td>
 </tr>
@@ -207,9 +212,9 @@ and no analytics. The app makes these network requests and no others:
 
 ## Resource use
 
-Measured on an M4 Pro with the panel closed and the default menu bar: 21 MB of memory
-(`footprint`) and 0.5% of one core on average over 20 seconds (`top`). It samples only
-what is on screen, so the numbers depend on what you show.
+Measured on an M4 Pro with the panel closed: 25 MB of memory (`footprint`) and 0.4% of one
+core on average over 40 seconds (`ps`). μStats samples only what is on screen, so the
+numbers depend on what you show.
 
 ## Build from source
 
