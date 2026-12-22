@@ -115,6 +115,10 @@ public final class SettingsStore {
                 s.general.keepAwakeLidClosed = false
                 s.general.fanPercent = 0
                 s.general.microphoneMuted = false
+                s.general.keepsMacMicrophone = false
+                s.general.soundByAppEnabled = false
+                s.general.appVolumes = [:]
+                s.general.appOutputs = [:]
                 s.panel.toolOrder = []
                 s.panel.hiddenTools = []
             }

@@ -12,8 +12,8 @@ import MuStatsKit
 ///
 /// Dragging moves the lever from stop to stop; the last one pulls it in from a little
 /// way off, so the far right end is easy to land on and stays put. The trackpad taps
-/// once, as the lever drops into an end or where it is let go. The value is committed
-/// once too, when the finger lifts: the helper and the power manager hear one decision,
+/// lightly at each stop and firmly where the lever lands. The value is committed once,
+/// when the finger lifts: the helper and the power manager hear one decision,
 /// not a stream.
 ///
 /// At rest the lever sits at `position`, which may fall between stops: that is how
@@ -144,15 +144,16 @@ struct StopSlider: View {
                         if share >= Self.endPull { share = 1 }
                         let stop = Int((share * Double(last)).rounded())
                         if stop != dragIndex {
+                            if touch == nil { TrackpadMotor.prepare() }
                             var touch = touch ?? LeverTouch(from: position, last: last)
-                            if touch.moved(to: stop) { Haptics.tap() }
+                            if let felt = touch.moved(to: stop) { Haptics.move(felt) }
                             self.touch = touch
                             dragIndex = stop
                             onPreview(stop)
                         }
                     }
                     .onEnded { _ in
-                        if touch?.released() == true { Haptics.tap() }
+                        if touch?.released() == true { Haptics.move(.firm) }
                         touch = nil
                         if let stop = dragIndex {
                             released = stop

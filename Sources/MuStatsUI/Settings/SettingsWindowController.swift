@@ -223,7 +223,6 @@ struct SettingsRootView: View {
                             .accessibilityHidden(true)
                     }
                     Button {
-                        if tab != item { Haptics.tap() }
                         tab = item
                     } label: {
                         HStack(spacing: Design.Space.s) {
@@ -257,7 +256,7 @@ struct SettingsRootView: View {
                             .contentShape(RoundedRectangle(cornerRadius: Design.Radius.control,
                                                            style: .continuous))
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(PressableButtonStyle(scale: 0.98, isFelt: tab != item))
                     // A Button already publishes its label subtree as one element, so
                     // naming it here is all it takes to announce "General, selected,
                     // button" instead of walking into the row's decoration.

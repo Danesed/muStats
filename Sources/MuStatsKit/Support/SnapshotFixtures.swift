@@ -358,6 +358,19 @@ public enum SnapshotFixtures {
                                totalProcessCount: 648, totalThreadCount: 2_314)
     }
 
+    /// The apps behind a scenario's traffic, which adds up to nearly all of it.
+    public static func networkApps(download: Double, upload: Double) -> [NetworkApp] {
+        let shares: [(name: String, path: String, count: Int, down: Double, up: Double)] = [
+            ("Safari", "/Applications/Safari.app", 1, 0.71, 0.12),
+            ("Mail", "/System/Applications/Mail.app", 1, 0.16, 0.04),
+            ("Photos", "/System/Applications/Photos.app", 1, 0, 0.79),
+            ("Music", "/System/Applications/Music.app", 1, 0.09, 0.01),
+        ]
+        return shares.map {
+            NetworkApp(id: $0.path, name: $0.name, processCount: $0.count, download: download * $0.down, upload: upload * $0.up)
+        }
+    }
+
     public static func system() -> SystemInfoSnapshot {
         // Built by assignment rather than through the 17-argument initialiser: with
         // that many defaulted parameters the type checker exhausts its budget.

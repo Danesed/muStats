@@ -114,17 +114,7 @@ struct PanelAppBill: View {
         }
         .padding(.horizontal, Design.Space.s)
         .frame(height: Self.rowHeight)
-        .background {
-            GeometryReader { proxy in
-                ZStack(alignment: .leading) {
-                    RoundedRectangle(cornerRadius: Design.Radius.control, style: .continuous)
-                        .fill(Design.Palette.cardFill)
-                    RoundedRectangle(cornerRadius: Design.Radius.control, style: .continuous)
-                        .fill(Design.Palette.primaryText.opacity(0.10))
-                        .frame(width: proxy.size.width * CGFloat(min(max(fill, 0), 1)))
-                }
-            }
-        }
+        .background { PanelShareBar(fill: fill) }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(app.name)
         .accessibilityValue(spoken(app, demoted: demoted))

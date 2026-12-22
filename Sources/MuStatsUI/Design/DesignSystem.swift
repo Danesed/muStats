@@ -618,18 +618,28 @@ extension Text {
     }
 }
 
-/// A control that answers the press: it shrinks a little while held, over 150 ms.
+/// A control that answers the press: it shrinks a little while held, over 150 ms, and the
+/// trackpad taps as it goes down.
 /// Buttons take 0.96; a full-width row takes less, since the same shrink on a wide
 /// row is a visible jump of its edges. The press stays under Reduce Motion: it is
 /// feedback, not travel.
 public struct PressableButtonStyle: ButtonStyle {
     public var scale: CGFloat
+    /// False for the choice that is already made: pressing it does nothing.
+    public var isFelt: Bool
 
-    public init(scale: CGFloat = 0.96) { self.scale = scale }
+    public init(scale: CGFloat = 0.96, isFelt: Bool = true) {
+        self.scale = scale
+        self.isFelt = isFelt
+    }
 
     public func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .scaleEffect(configuration.isPressed ? scale : 1)
             .animation(.easeOut(duration: 0.15), value: configuration.isPressed)
+            .onChange(of: configuration.isPressed) { _, isPressed in
+                // Dragged off and back on, it is still the same press.
+                if isPressed, isFelt, NSApp?.currentEvent?.type != .leftMouseDragged { Haptics.tap() }
+            }
     }
 }

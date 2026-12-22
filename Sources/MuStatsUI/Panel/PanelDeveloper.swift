@@ -21,6 +21,9 @@ private final class CancelFlag: @unchecked Sendable {
 /// connections, and the containers Docker is running. Read when the network module
 /// is open and every ten seconds while it stays open; nothing runs otherwise.
 struct PanelListeningPorts: View {
+    /// Whether the panel is on screen: a closed one keeps its views for a while.
+    let live: Bool
+
     @State private var ports: [ListeningPort] = []
     @State private var containers: [DockerContainer] = []
     @State private var loaded = false
@@ -55,8 +58,8 @@ struct PanelListeningPorts: View {
             }
         }
         .padding(.top, Design.Space.xs)
-        .task {
-            while !Task.isCancelled {
+        .task(id: live) {
+            while live, !Task.isCancelled {
                 let (found, running) = await Task.detached(priority: .utility) {
                     (ListeningPorts.current(), DockerAPI.socketPath == nil ? [] : (DockerAPI.containers() ?? []))
                 }.value

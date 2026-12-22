@@ -370,6 +370,9 @@ extension PanelModuleView {
                 if network.wifi == nil, network.connectionType != .wifi {
                     ReadoutRow("Connection", String(localized: String.LocalizationValue(network.connectionType.label)))
                 }
+                if shows(.networkApps) {
+                    PanelNetworkApps(network: engine.networkApps, live: layout?.isPanelVisible ?? true)
+                }
                 if shows(.networkAddresses) {
                     networkAddresses(network)
                 }
@@ -389,7 +392,7 @@ extension PanelModuleView {
                     networkWiFi(network)
                 }
                 if settings.settings.panel.developerToolsShown {
-                    PanelListeningPorts()
+                    PanelListeningPorts(live: layout?.isPanelVisible ?? true)
                 }
                 history()
             }

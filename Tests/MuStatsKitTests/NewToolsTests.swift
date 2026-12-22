@@ -13,8 +13,8 @@ private func temporaryStore() -> SettingsStore {
 struct MicrophoneMuteTests {
     /// A Mac with two microphones and an iPhone that has no mute.
     private final class Room {
-        var devices = [MicrophoneMute.Device(uid: "built-in", name: "MacBook Pro", isDefault: true),
-                       .init(uid: "iphone", name: "iPhone", isDefault: false)]
+        var devices = [Microphone(uid: "built-in", name: "MacBook Pro", isDefault: true),
+                       Microphone(uid: "iphone", name: "iPhone", isDefault: false)]
         var volumes = ["built-in": 0.6, "usb": 0.8]
         var muted: Set<String> = []
         var change: (() -> Void)?
@@ -289,40 +289,44 @@ struct PanelToolTests {
         }
     }
 
-    @Test("The trackpad stays quiet when the user says so")
+    @Test("The trackpad stays quiet when the user says so, and a lever does not rattle")
     func haptics() {
         let (perform, isEnabled) = (Haptics.perform, Haptics.isEnabled)
         defer { (Haptics.perform, Haptics.isEnabled) = (perform, isEnabled) }
-        var taps = 0
-        Haptics.perform = { taps += 1 }
+        var felt: [Haptics.Strength] = []
+        Haptics.perform = { felt.append($0) }
         Haptics.isEnabled = { false }
         let start = ContinuousClock.now + .seconds(60)
-        Haptics.tap(at: start)
-        #expect(taps == 0)
-        // Two at once are one, and the next gesture has its own.
+        Haptics.tap()
+        Haptics.move(.firm, at: start)
+        #expect(felt.isEmpty)
         Haptics.isEnabled = { true }
-        Haptics.tap(at: start)
-        Haptics.tap(at: start + .milliseconds(40))
-        #expect(taps == 1)
-        Haptics.tap(at: start + .milliseconds(400))
-        #expect(taps == 2)
+        Haptics.move(at: start)
+        Haptics.move(.firm, at: start + .milliseconds(40))
+        #expect(felt == [.light])
+        Haptics.move(.firm, at: start + .milliseconds(150))
+        // A button is never held back by a lever.
+        Haptics.tap()
+        #expect(felt == [.light, .firm, .light])
     }
 
-    @Test("A lever is felt once: at an end, or where it is let go")
+    @Test("A lever is felt lightly at each stop and firmly where it lands")
     func lever() {
-        func taps(from position: Double, _ stops: [Int]) -> Int {
+        func taps(from position: Double, _ stops: [Int]) -> String {
             var touch = LeverTouch(from: position, last: 9)
-            return stops.filter { touch.moved(to: $0) }.count + (touch.released() ? 1 : 0)
+            var felt = stops.compactMap { touch.moved(to: $0) }
+            if touch.released() { felt.append(.firm) }
+            return felt.map { $0 == .firm ? "F" : "l" }.joined()
         }
-        #expect(taps(from: 0, [0, 1, 2, 3, 4]) == 1)
-        #expect(taps(from: 3, [3, 4, 5, 6, 7, 8, 9]) == 1)
-        #expect(taps(from: 5, [4, 3, 2, 1, 0]) == 1)
-        // Let go where it was, or only pressed: nothing took.
-        #expect(taps(from: 0, [0]) == 0)
-        #expect(taps(from: 4, [4, 5, 4]) == 0)
-        // Into the end and back out again: the end, then the place it stays.
-        #expect(taps(from: 5, [8, 9, 8, 7]) == 2)
+        #expect(taps(from: 0, [0, 1, 2, 3]) == "lllF")
+        #expect(taps(from: 6, [7, 8, 9]) == "llF")
+        #expect(taps(from: 2, [2, 1, 0]) == "lF")
+        // Only pressed: nothing took. Back where it was: nothing new to land on.
+        #expect(taps(from: 0, [0]).isEmpty)
+        #expect(taps(from: 4, [4, 5, 4]) == "ll")
+        // Into the end and out again: the end, then the place it stays.
+        #expect(taps(from: 7, [8, 9, 8]) == "lFlF")
         // A countdown between two stops is on neither.
-        #expect(taps(from: 4.6, [5]) == 1)
+        #expect(taps(from: 4.6, [5]) == "lF")
     }
 }

@@ -387,7 +387,6 @@ public final class PanelController: NSObject, NSWindowDelegate {
     /// destination. Intrinsic callbacks and resize delegate re-entry are ignored until
     /// the transaction has completed.
     func toggleModule(_ module: PanelModule) {
-        Haptics.tap()
         guard !isDisclosureTransitionActive else { return }
 
         let current = settings.settings.panel.collapsedModules

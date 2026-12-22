@@ -9,22 +9,9 @@ import Observation
 /// microphone nobody expects. Not muted, nothing runs.
 @Observable @MainActor
 public final class MicrophoneMute {
-    public struct Device: Equatable, Sendable {
-        public var uid: String
-        public var name: String
-        /// The one the Mac uses unless an app chooses another.
-        public var isDefault: Bool
-
-        public init(uid: String, name: String, isDefault: Bool) {
-            self.uid = uid
-            self.name = name
-            self.isDefault = isDefault
-        }
-    }
-
     /// Core Audio, replaceable so the rest can be tested without silencing anybody.
     struct Wires {
-        var devices: () -> [Device]
+        var devices: () -> [Microphone]
         /// Mutes a microphone and gives the volume to put back. Nil when it cannot be.
         var mute: (String) -> Double?
         var unmute: (String, Double) -> Void
@@ -33,7 +20,6 @@ public final class MicrophoneMute {
         var watch: (_ uids: [String], _ change: @escaping () -> Void) -> [AnyObject]
     }
 
-    public private(set) var device: Device?
     /// Microphones that stay open: an iPhone's, for one, has no mute the Mac can use.
     public private(set) var open: [String] = []
 
@@ -55,12 +41,6 @@ public final class MicrophoneMute {
     public var isMuted: Bool { settings.settings.general.microphoneMuted }
 
     public func toggle() { settings.update { $0.general.microphoneMuted.toggle() } }
-
-    /// Reads which microphone is in use. For a tool that is on screen; nothing is kept.
-    public func look() {
-        let now = wires.devices().first(where: \.isDefault)
-        if now != device { device = now }
-    }
 
     /// Brings the microphones in line with the setting. Asked for by every settings
     /// change, so it does nothing when there is nothing to do.
@@ -112,21 +92,11 @@ public final class MicrophoneMute {
         settings.update { $0.general.microphoneMuted = false }
         apply()
     }
-
-    /// Renderer only.
-    public func show(_ device: Device) { self.device = device }
 }
 
 extension MicrophoneMute.Wires {
     @MainActor static let live = MicrophoneMute.Wires(
-        devices: {
-            let chosen = AudioHAL.value(AudioHAL.system, kAudioHardwarePropertyDefaultInputDevice,
-                                        initial: AudioHAL.unknown)
-            return Microphones.all().compactMap { id in
-                guard let uid = AudioHAL.string(id, kAudioDevicePropertyDeviceUID) else { return nil }
-                return .init(uid: uid, name: AudioHAL.string(id, kAudioObjectPropertyName) ?? uid, isDefault: id == chosen)
-            }
-        },
+        devices: Microphones.list,
         mute: { uid in
             guard let id = Microphones.find(uid) else { return nil }
             let volume = Microphones.volume(id)
@@ -150,38 +120,4 @@ extension MicrophoneMute.Wires {
             }
             return watches
         })
-}
-
-private enum Microphones {
-    /// The real ones. A virtual device is the plumbing between two apps, and muting it
-    /// would cut sound that is not a voice.
-    static func all() -> [AudioObjectID] {
-        AudioHAL.objects(AudioHAL.system, kAudioHardwarePropertyDevices).filter { id in
-            guard !AudioHAL.objects(id, kAudioDevicePropertyStreams, scope: kAudioObjectPropertyScopeInput).isEmpty
-            else { return false }
-            let kind = AudioHAL.value(id, kAudioDevicePropertyTransportType, initial: UInt32(0))
-            return kind != kAudioDeviceTransportTypeVirtual && kind != kAudioDeviceTransportTypeAggregate
-        }
-    }
-
-    static func find(_ uid: String) -> AudioObjectID? {
-        all().first { AudioHAL.string($0, kAudioDevicePropertyDeviceUID) == uid }
-    }
-
-    static func volume(_ id: AudioObjectID) -> Double? {
-        AudioHAL.value(id, kAudioDevicePropertyVolumeScalar, scope: kAudioObjectPropertyScopeInput, initial: Float32(0))
-            .map(Double.init)
-    }
-
-    /// Writes only what is different, so a listener that answers a change with this does
-    /// not hear itself for ever.
-    static func set<T: Equatable & BitwiseCopyable>(_ id: AudioObjectID, _ selector: AudioObjectPropertySelector, _ value: T) -> Bool {
-        var address = AudioHAL.address(selector, scope: kAudioObjectPropertyScopeInput)
-        var settable: DarwinBoolean = false
-        guard AudioObjectHasProperty(id, &address), AudioObjectIsPropertySettable(id, &address, &settable) == noErr,
-              settable.boolValue else { return false }
-        if AudioHAL.value(id, selector, scope: kAudioObjectPropertyScopeInput, initial: value) == value { return true }
-        var value = value
-        return AudioObjectSetPropertyData(id, &address, 0, nil, UInt32(MemoryLayout<T>.size), &value) == noErr
-    }
 }

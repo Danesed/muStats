@@ -55,7 +55,6 @@ struct ToolHeader<Aside: View>: View {
         HStack(alignment: .center, spacing: Design.Space.m) {
             if let action {
                 Button {
-                    Haptics.tap()
                     action()
                 } label: {
                     face.contentShape(Rectangle())
@@ -144,7 +143,6 @@ struct SmallButton: View {
 
     var body: some View {
         Button {
-            Haptics.tap()
             action()
         } label: {
             Text(title)

@@ -569,7 +569,7 @@ public enum PanelElement: String, Sendable, Codable, CaseIterable, Equatable, Ha
     case cpuCores, cpuProcesses, cpuLoad
     case memoryComposition, memoryProcesses, memoryPressure, memoryTotals
     case gpuMemory, gpuEngines
-    case networkAddresses, networkRouter, networkLatency, networkHardware, networkUsage, networkWiFi
+    case networkApps, networkAddresses, networkRouter, networkLatency, networkHardware, networkUsage, networkWiFi
     case diskVolumes, diskProcesses, diskFolders, diskActivity
     case batteryOutlook, batteryAdapter, batteryHealth, batteryProcesses, batteryDevices
     case thermalReadings, thermalFans
@@ -582,7 +582,7 @@ public enum PanelElement: String, Sendable, Codable, CaseIterable, Equatable, Ha
         case .cpuCores, .cpuProcesses, .cpuLoad: return .cpu
         case .memoryComposition, .memoryProcesses, .memoryPressure, .memoryTotals: return .memory
         case .gpuMemory, .gpuEngines: return .gpu
-        case .networkAddresses, .networkRouter, .networkLatency, .networkHardware,
+        case .networkApps, .networkAddresses, .networkRouter, .networkLatency, .networkHardware,
              .networkUsage, .networkWiFi: return .network
         case .diskVolumes, .diskProcesses, .diskFolders, .diskActivity: return .disk
         case .batteryOutlook, .batteryAdapter, .batteryHealth, .batteryProcesses,
@@ -606,6 +606,7 @@ public enum PanelElement: String, Sendable, Codable, CaseIterable, Equatable, Ha
         case .memoryTotals: return "Used, free, swap and total"
         case .gpuMemory: return "Video memory"
         case .gpuEngines: return "Renderer and tiler"
+        case .networkApps: return "Apps using the network"
         case .networkAddresses: return "Local and public IP"
         case .networkRouter: return "Router and DNS"
         case .networkLatency: return "Latency and diagnosis"
@@ -1200,6 +1201,9 @@ public struct GeneralSettings: Sendable, Codable, Equatable {
     /// `AppVolumeController` that there is nothing to run. Kept so the choice
     /// survives a restart and is applied when the app next plays.
     public var appVolumes: [String: Int]
+    /// Where single apps play, by bundle identifier. An app that follows the Mac's own
+    /// output is not here, and one whose output is unplugged follows it until it is back.
+    public var appOutputs: [String: AudioOutput]
     /// Sound by app as a whole. Off, the default, nothing about it runs: no list, no
     /// listener, no tap, and no permission asked. The volumes above are kept for when
     /// it is turned on again.
@@ -1212,6 +1216,9 @@ public struct GeneralSettings: Sendable, Codable, Equatable {
     /// The volume each microphone had before it was muted, by device identifier. Kept on
     /// disk so a crash while muted does not lose them.
     public var microphoneVolumes: [String: Double]
+    /// Bluetooth headphones do not become the microphone. Off by default: it changes
+    /// what macOS does.
+    public var keepsMacMicrophone: Bool
     /// The taps in the trackpad: levers, switches, rows that move.
     public var hapticFeedback: Bool
 
@@ -1233,10 +1240,12 @@ public struct GeneralSettings: Sendable, Codable, Equatable {
                 keepAwakeLidClosed: Bool = false,
                 fanPercent: Int = 0,
                 appVolumes: [String: Int] = [:],
+                appOutputs: [String: AudioOutput] = [:],
                 soundByAppEnabled: Bool = false,
                 efficiencyApps: [String: String] = [:],
                 microphoneMuted: Bool = false,
                 microphoneVolumes: [String: Double] = [:],
+                keepsMacMicrophone: Bool = false,
                 hapticFeedback: Bool = true) {
         self.updateInterval = updateInterval
         self.launchAtLogin = launchAtLogin
@@ -1256,10 +1265,12 @@ public struct GeneralSettings: Sendable, Codable, Equatable {
         self.keepAwakeLidClosed = keepAwakeLidClosed
         self.fanPercent = min(max(fanPercent, 0), 100)
         self.appVolumes = AppVolumeScale.sanitized(appVolumes)
+        self.appOutputs = appOutputs.filter { !$0.key.isEmpty }
         self.soundByAppEnabled = soundByAppEnabled
         self.efficiencyApps = efficiencyApps.filter { !$0.key.isEmpty }
         self.microphoneMuted = microphoneMuted
         self.microphoneVolumes = microphoneVolumes
+        self.keepsMacMicrophone = keepsMacMicrophone
         self.hapticFeedback = hapticFeedback
     }
 
@@ -1270,7 +1281,8 @@ public struct GeneralSettings: Sendable, Codable, Equatable {
         case byteUnitStyle, showsPercentSign, throttlesWhenOccluded, pausesOnLowPower, livePanel
         case fetchesPublicIP, showsDockIcon, keepAwake, keepAwakeUntil, keepAwakeWhile, keepAwakeLidClosed
         case fanPercent
-        case appVolumes, soundByAppEnabled, efficiencyApps, microphoneMuted, microphoneVolumes, hapticFeedback
+        case appVolumes, appOutputs, soundByAppEnabled, efficiencyApps
+        case microphoneMuted, microphoneVolumes, keepsMacMicrophone, hapticFeedback
     }
 
     /// Read, never written: 0.2.4 stored the fans as an on/off switch.
@@ -1300,10 +1312,12 @@ public struct GeneralSettings: Sendable, Codable, Equatable {
         let wasMaximum = legacy.value(.fansMaximum, or: false)
         fanPercent = min(max(c.value(.fanPercent, or: wasMaximum ? 100 : 0), 0), 100)
         appVolumes = AppVolumeScale.sanitized(c.value(.appVolumes, or: [:]))
+        appOutputs = c.value(.appOutputs, or: [:]).filter { !$0.key.isEmpty }
         soundByAppEnabled = c.value(.soundByAppEnabled, or: false)
         efficiencyApps = c.value(.efficiencyApps, or: [:]).filter { !$0.key.isEmpty }
         microphoneMuted = c.value(.microphoneMuted, or: false)
         microphoneVolumes = c.value(.microphoneVolumes, or: [:])
+        keepsMacMicrophone = c.value(.keepsMacMicrophone, or: false)
         hapticFeedback = c.value(.hapticFeedback, or: true)
     }
 }

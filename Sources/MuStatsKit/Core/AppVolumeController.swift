@@ -2,18 +2,19 @@ import AppKit
 import CoreAudio
 import Observation
 
-/// The volume of one app at a time, from the Tools tab.
+/// The volume of one app at a time, and where it plays, from the Tools tab.
 ///
-/// The settings say what the user asked for, a share below 100% per bundle
-/// identifier; this keeps Core Audio in line with it and tells the views what is
-/// playing. The whole design is about what does *not* run:
+/// The settings say what the user asked for, a share below 100% or an output per
+/// bundle identifier; this keeps Core Audio in line with it and tells the views what
+/// is playing. The whole design is about what does *not* run:
 ///
-/// - With no volume set and the list not on screen there is nothing: no listener,
+/// - With nothing set and the list not on screen there is nothing: no listener,
 ///   no timer, no read of the process list.
 /// - The list of playing apps is kept only while a view is watching it
 ///   (`watchApps`), on Core Audio's own notifications, and dropped when it closes.
-/// - An app's sound is taken over only while its volume is below 100% and the app
-///   has an audio process. Back at 100%, its tap and device are destroyed at once.
+/// - An app's sound is taken over only while its volume is below 100%, or its output
+///   is not the one the Mac plays on, and the app has an audio process. Put back, its
+///   tap and device are destroyed at once.
 /// - Audio runs through μStats only while such an app is really playing, and never
 ///   for a muted one: see `AppVolumeTap`.
 ///
@@ -44,8 +45,12 @@ public final class AppVolumeController {
         return false
     }
 
-    /// What is playing, and what has a volume set. Empty unless a view is watching.
+    /// What is playing, and what has been changed. Empty unless a view is watching.
     public private(set) var apps: [App] = []
+    /// Where an app can play, and which of these the Mac plays on. Empty unless a view
+    /// is watching.
+    public private(set) var outputs: [AudioOutput] = []
+    public private(set) var systemOutput: AudioOutput?
     /// What macOS last said about capturing other apps' sound. Looked at when the
     /// list opens and when a volume is set, not before: asking is a round trip.
     public private(set) var permission: Permission = .granted
@@ -59,12 +64,16 @@ public final class AppVolumeController {
     /// Rows shown since the list opened. See `AppVolumePlan.rows`.
     @ObservationIgnored private var kept: Set<String> = []
     @ObservationIgnored private var volumes: [String: Int] = [:]
+    @ObservationIgnored private var chosen: [String: AudioOutput] = [:]
+    /// The outputs connected now, read again when one comes or goes.
+    @ObservationIgnored private var connected: [(object: AudioObjectID, output: AudioOutput)]?
 
     @ObservationIgnored private var listListener: AudioListener?
     @ObservationIgnored private var restartListener: AudioListener?
     @ObservationIgnored private var processListeners: [AudioObjectID: AudioListener] = [:]
     @ObservationIgnored private var deviceListener: AudioListener?
-    @ObservationIgnored private var rateListener: (device: AudioObjectID, listener: AudioListener)?
+    @ObservationIgnored private var outputsListener: AudioListener?
+    @ObservationIgnored private var rateListeners: [AudioObjectID: AudioListener] = [:]
     /// The app each audio process belongs to, empty for none. Working it out asks
     /// the system about the process, so it is done once per process.
     @ObservationIgnored private var owners: [AudioObjectID: String] = [:]
@@ -77,7 +86,8 @@ public final class AppVolumeController {
     /// Apps whose tap failed, left alone until the user or the process list moves.
     @ObservationIgnored private var failed: Set<String> = []
     @ObservationIgnored private var reconcileQueued = false
-    @ObservationIgnored private var outputsStale = false
+    /// Devices that changed their sample rate: what is built on them is built again.
+    @ObservationIgnored private var staleOutputs: Set<AudioObjectID> = []
 
     /// The processes of the taps that are waiting for their app to start playing.
     @ObservationIgnored private var waiting: Set<AudioObjectID> = []
@@ -98,8 +108,8 @@ public final class AppVolumeController {
 
     var isIdle: Bool {
         listListener == nil && restartListener == nil && processListeners.isEmpty
-            && deviceListener == nil && rateListener == nil && taps.isEmpty
-            && parking.isEmpty && waitingPoll == nil && apps.isEmpty
+            && deviceListener == nil && outputsListener == nil && rateListeners.isEmpty && taps.isEmpty
+            && parking.isEmpty && waitingPoll == nil && apps.isEmpty && outputs.isEmpty
     }
 
     // MARK: Lifecycle
@@ -107,16 +117,18 @@ public final class AppVolumeController {
     public func start() {
         guard Self.isSupported else { return }
         wasEnabled = enabled
-        // A volume kept from the last run is applied when its app next plays; the
-        // permission is asked about only if there is such a volume.
-        if enabled, !settings.settings.general.appVolumes.isEmpty { refreshPermission() }
+        // What was set in the last run is applied when its app next plays; the
+        // permission is asked about only if there is such an app.
+        let general = settings.settings.general
+        if enabled, !(general.appVolumes.isEmpty && general.appOutputs.isEmpty) { refreshPermission() }
         reconcile()
         let changes = settings.changes
         observationTask = Task { @MainActor [weak self] in
             for await _ in changes {
                 guard let self else { return }
                 // Every settings change comes through here; only this one matters.
-                if self.settings.settings.general.appVolumes != self.volumes
+                let general = self.settings.settings.general
+                if general.appVolumes != self.volumes || general.appOutputs != self.chosen
                     || self.enabled != self.wasEnabled {
                     self.wasEnabled = self.enabled
                     if self.enabled { self.refreshPermission() }
@@ -172,12 +184,24 @@ public final class AppVolumeController {
                 settings.general.appVolumes[bundleID] = max(percent, 0)
             }
         }
-        if percent < AppVolumeScale.untouched {
-            refreshPermission()
-            // The first volume ever set is what brings up the system's question.
-            if permission == .undetermined { requestPermission() }
-        }
+        if percent < AppVolumeScale.untouched { askOnce() }
         reconcile()
+    }
+
+    /// Sends an app to one output, or with nil back to wherever the Mac plays.
+    public func setOutput(_ output: AudioOutput?, for bundleID: String) {
+        guard Self.isSupported, !bundleID.isEmpty else { return }
+        failed.remove(bundleID)
+        if failedApp != nil { failedApp = nil }
+        settings.update { $0.general.appOutputs[bundleID] = output }
+        if output != nil { askOnce() }
+        reconcile()
+    }
+
+    /// The first app ever changed is what brings up the system's question.
+    private func askOnce() {
+        refreshPermission()
+        if permission == .undetermined { requestPermission() }
     }
 
     /// The lever is held over a stop: an app already taken over follows the finger.
@@ -192,7 +216,10 @@ public final class AppVolumeController {
     public func resetAll() {
         failed.removeAll()
         if failedApp != nil { failedApp = nil }
-        settings.update { $0.general.appVolumes = [:] }
+        settings.update {
+            $0.general.appVolumes = [:]
+            $0.general.appOutputs = [:]
+        }
         reconcile()
     }
 
@@ -247,12 +274,29 @@ public final class AppVolumeController {
     private func reconcile() {
         reconcileQueued = false
         volumes = settings.settings.general.appVolumes
+        chosen = settings.settings.general.appOutputs
         // The switch is above everything: off, every tap and listener goes, whatever
-        // the table holds or whoever is looking.
-        let armed = enabled && !volumes.isEmpty && permission == .granted
+        // the tables hold or whoever is looking.
         let listing = enabled && viewers > 0
-        guard Self.isSupported, armed || listing else {
+        let sends = enabled && !chosen.isEmpty && permission == .granted
+        guard Self.isSupported, listing || sends || (enabled && !volumes.isEmpty && permission == .granted) else {
             standDown()
+            return
+        }
+
+        if restartListener == nil {
+            // coreaudiod restarted: every object and listener we hold is void.
+            restartListener = AudioListener(AudioHAL.system, kAudioHardwarePropertyServiceRestarted) { [weak self] in
+                self?.standDown()
+                self?.scheduleReconcile()
+            }
+        }
+        let system = AudioHAL.defaultOutputDevice()
+        let routes = followOutputs(system: system, sends: sends, listing: listing)
+        let armed = permission == .granted && !(volumes.isEmpty && routes.isEmpty)
+        // An app is to play somewhere that is not plugged in: only that is waited for.
+        guard armed || listing else {
+            leaveApps()
             return
         }
 
@@ -262,15 +306,11 @@ public final class AppVolumeController {
                 self?.failed.removeAll()
                 self?.scheduleReconcile()
             }
-            // coreaudiod restarted: every object and listener we hold is void.
-            restartListener = AudioListener(AudioHAL.system, kAudioHardwarePropertyServiceRestarted) { [weak self] in
-                self?.standDown()
-                self?.scheduleReconcile()
-            }
         }
 
-        let processes = snapshot(all: listing, volumes: armed ? volumes : [:])
-        let watched = AppVolumePlan.watched(volumes: armed ? volumes : [:], processes: processes, listing: listing)
+        let quieter = armed ? volumes : [:]
+        let processes = snapshot(all: listing) { quieter[$0] != nil || routes[$0] != nil }
+        let watched = AppVolumePlan.watched(volumes: quieter, routes: routes, processes: processes, listing: listing)
         for object in Array(processListeners.keys) where !watched.contains(object) {
             processListeners[object] = nil
         }
@@ -283,11 +323,12 @@ public final class AppVolumeController {
         }
 
         if #available(macOS 14.4, *) {
-            apply(armed ? AppVolumePlan.taps(volumes: volumes, processes: processes) : [:])
+            apply(armed ? AppVolumePlan.taps(volumes: volumes, routes: routes, processes: processes) : [:],
+                  system: system)
         }
 
         if listing {
-            let rows = AppVolumePlan.rows(volumes: volumes, processes: processes, kept: kept)
+            let rows = AppVolumePlan.rows(volumes: volumes, sentElsewhere: chosen.keys, processes: processes, kept: kept)
             kept.formUnion(rows.keys)
             let list = rows.map { App(bundleID: $0.key, name: name(of: $0.key), isPlaying: $0.value) }
                 .sorted {
@@ -300,14 +341,66 @@ public final class AppVolumeController {
         }
     }
 
+    /// Follows the outputs while an app is sent to one or the list is on screen, and says
+    /// which apps have to be played somewhere else now.
+    private func followOutputs(system: AudioObjectID?, sends: Bool, listing: Bool) -> [String: AudioObjectID] {
+        guard sends || listing else {
+            leaveOutputs()
+            return [:]
+        }
+        if outputsListener == nil {
+            outputsListener = AudioListener(AudioHAL.system, kAudioHardwarePropertyDevices) { [weak self] in
+                // The devices we make for the taps come and go through here too. Answering
+                // those would try a tap that fails again and again.
+                let now = AudioOutputs.list()
+                guard let self, !now.elementsEqual(self.connected ?? [], by: ==) else { return }
+                self.connected = now
+                self.failed.removeAll()
+                self.scheduleReconcile()
+            }
+        }
+        followSystemOutput()
+        let now = connected ?? AudioOutputs.list()
+        connected = now
+        let list = listing ? now.map(\.output) : []
+        if list != outputs { outputs = list }
+        let current = listing ? now.first { $0.object == system }?.output : nil
+        if current != systemOutput { systemOutput = current }
+        guard sends else { return [:] }
+        let objects = Dictionary(now.map { ($0.output.uid, $0.object) }, uniquingKeysWith: { first, _ in first })
+        return AppVolumePlan.routes(chosen: chosen, connected: objects, system: system)
+    }
+
+    private func leaveOutputs() {
+        outputsListener = nil
+        connected = nil
+        if !outputs.isEmpty { outputs = [] }
+        if systemOutput != nil { systemOutput = nil }
+    }
+
+    /// Headphones plugged in: what follows the Mac's output moves with it.
+    private func followSystemOutput() {
+        guard deviceListener == nil else { return }
+        deviceListener = AudioListener(AudioHAL.system, kAudioHardwarePropertyDefaultOutputDevice) { [weak self] in
+            self?.scheduleReconcile()
+        }
+    }
+
     /// Back to nothing: no listener, no tap, no list.
     private func standDown() {
+        leaveApps()
+        leaveOutputs()
+        deviceListener = nil
+        restartListener = nil
+    }
+
+    /// Every app has its own sound back, and none is listened to.
+    private func leaveApps() {
         reconcileQueued = false
         listListener = nil
-        restartListener = nil
         processListeners.removeAll()
-        deviceListener = nil
-        rateListener = nil
+        rateListeners.removeAll()
+        staleOutputs.removeAll()
         owners.removeAll()
         waiting.removeAll()
         waitingPoll?.cancel()
@@ -324,14 +417,11 @@ public final class AppVolumeController {
     // MARK: Taps
 
     @available(macOS 14.4, *)
-    private func apply(_ plan: [String: AppVolumePlan.Tap]) {
+    private func apply(_ plan: [String: AppVolumePlan.Tap], system: AudioObjectID?) {
         for bundleID in Array(taps.keys) where plan[bundleID] == nil { release(bundleID) }
 
-        let stale = outputsStale
-        outputsStale = false
-        // Read once, and only if some app has to be played back in this pass.
-        var output: AudioObjectID?
-        var outputRead = false
+        let stale = staleOutputs
+        staleOutputs.removeAll()
         var stillWaiting: Set<AudioObjectID> = []
 
         for (bundleID, wanted) in plan where !failed.contains(bundleID) {
@@ -351,17 +441,13 @@ public final class AppVolumeController {
                 }
                 guard let tap else { continue }
                 tap.setGain(AppVolumeScale.gain(wanted.percent))
-                if stale { tap.dropOutput() }
+                if stale.contains(tap.outputDevice) { tap.dropOutput() }
 
                 if wanted.renders {
                     parking.removeValue(forKey: bundleID)?.cancel()
-                    if !tap.isRunning {
-                        if !outputRead {
-                            output = AudioHAL.defaultOutputDevice()
-                            outputRead = true
-                        }
-                        // No output device at all: the app stays quiet with it.
-                        if let output { try tap.start(output: output) }
+                    // No output device at all: the app stays quiet with it.
+                    if let output = wanted.output ?? system, !tap.isRunning || tap.outputDevice != output {
+                        try tap.start(output: output)
                     }
                 } else if wanted.percent == 0 {
                     // Muted needs no device: one that is playing fades out first,
@@ -453,44 +539,35 @@ public final class AppVolumeController {
         }
     }
 
-    /// Headphones plugged in, or the device changing its sample rate: the devices
-    /// built on the old output are rebuilt on the new one, and only those. The
-    /// change of output is listened for while there is a tap, the sample rate while
-    /// there is a device of ours built on it.
+    /// A device changing its sample rate has what is built on it built again, and only
+    /// that. The change of output is listened for while there is a tap, the sample rate
+    /// while there is a device of ours built on it.
     private func watchOutput() {
-        guard !taps.isEmpty else {
+        if !taps.isEmpty {
+            followSystemOutput()
+        } else if outputsListener == nil {
             deviceListener = nil
-            rateListener = nil
-            return
         }
-        if deviceListener == nil {
-            deviceListener = AudioListener(AudioHAL.system, kAudioHardwarePropertyDefaultOutputDevice) { [weak self] in
-                self?.outputsStale = true
+        var used: Set<AudioObjectID> = []
+        if #available(macOS 14.4, *) {
+            used = Set(taps.values.compactMap { ($0 as? AppVolumeTap)?.outputDevice })
+            used.remove(AudioHAL.unknown)
+        }
+        for device in Array(rateListeners.keys) where !used.contains(device) { rateListeners[device] = nil }
+        for device in used where rateListeners[device] == nil {
+            rateListeners[device] = AudioListener(device, kAudioDevicePropertyNominalSampleRate) { [weak self] in
+                self?.staleOutputs.insert(device)
                 self?.scheduleReconcile()
             }
-        }
-        var building = false
-        if #available(macOS 14.4, *) {
-            building = taps.values.contains { ($0 as? AppVolumeTap)?.outputDevice != AudioHAL.unknown }
-        }
-        guard building, let device = AudioHAL.defaultOutputDevice() else {
-            rateListener = nil
-            return
-        }
-        if rateListener?.device != device {
-            rateListener = AudioListener(device, kAudioDevicePropertyNominalSampleRate) { [weak self] in
-                self?.outputsStale = true
-                self?.scheduleReconcile()
-            }.map { (device, $0) }
         }
     }
 
     // MARK: Processes
 
     /// The audio processes that matter now, each under its app.
-    /// - Parameter all: every app's, for the list; otherwise only those of an app
-    ///   in `volumes`, which spares the read of whether each of the others plays.
-    private func snapshot(all: Bool, volumes: [String: Int]) -> [AudioProcess] {
+    /// - Parameter all: every app's, for the list; otherwise only those of an app that
+    ///   `matters`, which spares the read of whether each of the others plays.
+    private func snapshot(all: Bool, matters: (String) -> Bool) -> [AudioProcess] {
         let objects = AudioHAL.objects(AudioHAL.system, kAudioHardwarePropertyProcessObjectList)
         let alive = Set(objects)
         owners = owners.filter { alive.contains($0.key) }
@@ -502,7 +579,7 @@ public final class AppVolumeController {
                 bundleID = Self.owner(of: object) ?? ""
                 owners[object] = bundleID
             }
-            guard !bundleID.isEmpty, all || volumes[bundleID] != nil else { return nil }
+            guard !bundleID.isEmpty, all || matters(bundleID) else { return nil }
             return AudioProcess(objectID: object, bundleID: bundleID, isPlaying: AudioHAL.isPlaying(object))
         }
     }
@@ -513,20 +590,11 @@ public final class AppVolumeController {
     private static func owner(of object: AudioObjectID) -> String? {
         guard let pid = AudioHAL.value(object, kAudioProcessPropertyPID, initial: pid_t(-1)), pid > 0,
               pid != getpid() else { return nil }
-        let responsible = responsiblePID?(pid) ?? pid
-        let app = (responsible > 0 ? NSRunningApplication(processIdentifier: responsible) : nil)
+        let app = ProcessName.responsible(for: pid).flatMap(NSRunningApplication.init(processIdentifier:))
             ?? NSRunningApplication(processIdentifier: pid)
         guard let bundleID = app?.bundleIdentifier, bundleID != Bundle.main.bundleIdentifier else { return nil }
         return bundleID
     }
-
-    /// Not in any public header, but in every macOS since 10.14 and what Activity
-    /// Monitor's own grouping rests on. Without it a browser shows as its helper.
-    private static let responsiblePID: (@convention(c) (pid_t) -> pid_t)? = {
-        guard let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "responsibility_get_pid_responsible_for_pid")
-        else { return nil }
-        return unsafeBitCast(symbol, to: (@convention(c) (pid_t) -> pid_t).self)
-    }()
 
     /// The app's name as the Dock shows it, also for one that is not running now.
     private func name(of bundleID: String) -> String {
@@ -546,12 +614,19 @@ public final class AppVolumeController {
 
 extension AppVolumeController {
     /// Builds the playback half of a tap with no tap in it, an aggregate device on
-    /// the current output and the render callback, and runs it for `seconds`:
-    /// silence goes out, nothing is captured, no permission is involved. Returns
-    /// how many times the callback ran and what the process spent on it.
+    /// each output and the render callback, and runs it for `seconds`: silence goes
+    /// out, nothing is captured, no permission is involved. Returns how many times the
+    /// callback ran and what the process spent on it.
     public static func playbackSelfTest(seconds: Double) -> String {
         guard #available(macOS 14.4, *) else { return "needs macOS 14.4" }
-        guard let device = AudioHAL.defaultOutputDevice() else { return "no output device" }
+        let outputs = AudioOutputs.list()
+        guard !outputs.isEmpty else { return "no output device" }
+        return outputs.map { "\($0.output.name) (\($0.output.kind)): \(play(on: $0.object, seconds: seconds))" }
+            .joined(separator: "\n")
+    }
+
+    @available(macOS 14.4, *)
+    private static func play(on device: AudioObjectID, seconds: Double) -> String {
         do {
             let tap = try AppVolumeTap(processes: [])
             tap.setGain(AppVolumeScale.gain(50))

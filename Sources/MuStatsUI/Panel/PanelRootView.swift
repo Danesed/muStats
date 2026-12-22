@@ -579,7 +579,6 @@ struct PanelTabSelector: View {
             ForEach(tabs, id: \.self) { tab in
                 let selected = tab == selection
                 Button {
-                    if !selected { Haptics.tap() }
                     withAnimation(Design.Motion.respectingAccessibility(Design.Motion.selection)) {
                         selection = tab
                     }
@@ -599,7 +598,7 @@ struct PanelTabSelector: View {
                         }
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(PressableButtonStyle())
+                .buttonStyle(PressableButtonStyle(isFelt: !selected))
                 .accessibilityAddTraits(selected ? .isSelected : [])
             }
         }

@@ -140,7 +140,7 @@ struct ToolsPane: View {
 
             if AppVolumeController.isSupported {
                 Section {
-                    Toggle("A volume for each app", isOn: settings.binding(\.general.soundByAppEnabled))
+                    Toggle("A volume and an output for each app", isOn: settings.binding(\.general.soundByAppEnabled))
                     if settings.settings.general.soundByAppEnabled || SoundTool.renderSample != nil {
                         SoundAppList(settings: settings, sound: powerTools?.sound,
                                      apps: powerTools?.sound.apps ?? SoundTool.renderSample ?? [],
@@ -157,13 +157,16 @@ struct ToolsPane: View {
 
             Section {
                 Toggle("Mute every microphone", isOn: settings.binding(\.general.microphoneMuted))
+                Toggle("With Bluetooth headphones, use the Mac's microphone",
+                       isOn: settings.binding(\.general.keepsMacMicrophone))
                 if let open = powerTools?.microphone.open, !open.isEmpty {
                     SettingsCaution(String(localized: "Still on: \(open.joined(separator: ", "))"))
                 }
             } header: {
                 Text("Microphone")
             } footer: {
-                SettingsFootnote("For every app. You can give it a key combination in Shortcuts.")
+                SettingsFootnote("Mute is for every app, and can have a key combination in Shortcuts. "
+                                 + "Headphones can sound worse while an app uses their microphone.")
             }
 
             // Its own section, on every Mac: the lid switch needs the helper on an

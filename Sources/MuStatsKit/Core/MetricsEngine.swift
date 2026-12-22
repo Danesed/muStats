@@ -34,6 +34,8 @@ public final class MetricsEngine {
     /// Bytes moved today and per network, persisted beside the history files.
     /// Counters are since-boot so a sampling gap loses nothing; see the ledger.
     public private(set) var networkUsage = NetworkUsageLedger()
+    /// Which apps use the network. Reads nothing until its list is on screen.
+    public let networkApps = NetworkApps()
 
     public private(set) var activity: SamplingActivity = .menuBar
     public private(set) var panelDetails: Set<CollectorID> = []
@@ -557,6 +559,10 @@ public final class MetricsEngine {
         dayHistoryRevision &+= 1
         self.monthHistory = monthHistory
         self.lastUpdate = snapshot.capturedAt
+        if let network = snapshot.network.value {
+            networkApps.show(SnapshotFixtures.networkApps(download: network.downloadBytesPerSecond,
+                                                          upload: network.uploadBytesPerSecond))
+        }
     }
 
     // MARK: Convenience accessors for the UI

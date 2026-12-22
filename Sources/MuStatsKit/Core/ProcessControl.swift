@@ -63,14 +63,12 @@ public struct ProcessFacts: Equatable, Sendable {
             proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, $0, size)
         }
         guard read == size, info.pbi_start_tvsec > 0 else { return nil }
-        var buffer = [CChar](repeating: 0, count: 4 * Int(MAXPATHLEN))
-        let length = proc_pidpath(pid, &buffer, UInt32(buffer.count))
         return ProcessFacts(identity: ProcessIdentity(pid: pid, startSeconds: info.pbi_start_tvsec,
                                                       startMicroseconds: info.pbi_start_tvusec),
                             parentPID: Int32(bitPattern: info.pbi_ppid),
                             uid: info.pbi_uid,
                             name: ProcessName.of(pid) ?? "",
-                            path: length > 0 ? String(cString: buffer) : nil)
+                            path: ProcessName.path(of: pid))
     }
 }
 

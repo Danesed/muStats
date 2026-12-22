@@ -83,18 +83,31 @@ public enum AppVolumePlan {
         public var objects: [UInt32]
         public var percent: Int
         public var isPlaying: Bool
+        /// The device to play it on. Nil for the Mac's own output, whichever that is.
+        public var output: UInt32?
         /// Whether anything has to be played back. A muted app needs none: its
         /// tap alone keeps it silent, with no audio running through μStats.
         public var renders: Bool { isPlaying && percent > 0 }
     }
 
-    /// The apps whose sound has to be taken over: set below 100%, and with at least
-    /// one audio process alive. Everything else is left exactly as macOS has it.
-    public static func taps(volumes: [String: Int], processes: [AudioProcess]) -> [String: Tap] {
+    /// The apps that have to play somewhere else: their output is chosen, connected, and
+    /// not the one the Mac plays on anyway.
+    public static func routes(chosen: [String: AudioOutput], connected: [String: UInt32],
+                              system: UInt32?) -> [String: UInt32] {
+        chosen.compactMapValues { connected[$0.uid] }.filter { $0.value != system }
+    }
+
+    /// The apps whose sound has to be taken over: set below 100% or sent elsewhere, and
+    /// with at least one audio process alive. Everything else is left as macOS has it.
+    public static func taps(volumes: [String: Int], routes: [String: UInt32] = [:],
+                            processes: [AudioProcess]) -> [String: Tap] {
         var taps: [String: Tap] = [:]
         for process in processes {
-            guard let percent = volumes[process.bundleID], percent < AppVolumeScale.untouched else { continue }
-            var tap = taps[process.bundleID] ?? Tap(objects: [], percent: max(percent, 0), isPlaying: false)
+            let percent = volumes[process.bundleID] ?? AppVolumeScale.untouched
+            let output = routes[process.bundleID]
+            guard percent < AppVolumeScale.untouched || output != nil else { continue }
+            var tap = taps[process.bundleID]
+                ?? Tap(objects: [], percent: min(max(percent, 0), AppVolumeScale.untouched), isPlaying: false, output: output)
             tap.objects.append(process.objectID)
             tap.isPlaying = tap.isPlaying || process.isPlaying
             taps[process.bundleID] = tap
@@ -104,20 +117,23 @@ public enum AppVolumePlan {
     }
 
     /// The processes whose starting and stopping has to be heard about: all of them
-    /// while the list is on screen, otherwise only those of an app with a volume set.
-    public static func watched(volumes: [String: Int], processes: [AudioProcess], listing: Bool) -> Set<UInt32> {
-        Set(processes.lazy.filter { listing || (volumes[$0.bundleID] ?? 100) < AppVolumeScale.untouched }
-            .map(\.objectID))
+    /// while the list is on screen, otherwise only those of an app taken over.
+    public static func watched(volumes: [String: Int], routes: [String: UInt32] = [:],
+                               processes: [AudioProcess], listing: Bool) -> Set<UInt32> {
+        Set(processes.lazy.filter {
+            listing || routes[$0.bundleID] != nil || (volumes[$0.bundleID] ?? 100) < AppVolumeScale.untouched
+        }.map(\.objectID))
     }
 
     /// The apps the list shows, by bundle identifier, with whether each is playing:
-    /// what plays now, what has a volume set even if it is silent or closed, and
+    /// what plays now, what has been changed even if it is silent or closed, and
     /// what was in the list a moment ago (`kept`), so a row does not leave from
     /// under the pointer when a song ends.
-    public static func rows(volumes: [String: Int], processes: [AudioProcess],
-                            kept: Set<String>) -> [String: Bool] {
+    public static func rows(volumes: [String: Int], sentElsewhere: some Sequence<String> = [],
+                            processes: [AudioProcess], kept: Set<String>) -> [String: Bool] {
         var rows: [String: Bool] = [:]
         for bundleID in kept { rows[bundleID] = false }
+        for bundleID in sentElsewhere { rows[bundleID] = false }
         for (bundleID, percent) in volumes where percent < AppVolumeScale.untouched { rows[bundleID] = false }
         for process in processes where process.isPlaying { rows[process.bundleID] = true }
         return rows

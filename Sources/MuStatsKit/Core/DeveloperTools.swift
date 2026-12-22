@@ -82,9 +82,7 @@ public enum ListeningPorts {
 
     /// The system's own listeners (AirPlay, Handoff) are not what this list is for.
     private static func isSystem(_ pid: pid_t) -> Bool {
-        var buffer = [CChar](repeating: 0, count: Int(MAXPATHLEN) * 4)
-        guard proc_pidpath(pid, &buffer, UInt32(buffer.count)) > 0 else { return true }
-        let path = String(cString: buffer)
+        guard let path = ProcessName.path(of: pid) else { return true }
         return path.hasPrefix("/System/") || path.hasPrefix("/usr/libexec/") || path.hasPrefix("/usr/sbin/")
     }
 }

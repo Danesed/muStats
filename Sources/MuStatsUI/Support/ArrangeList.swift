@@ -94,7 +94,7 @@ struct ArrangeList<Item: Hashable>: View {
                 next.remove(at: now)
                 next.insert(item, at: target)
                 withAnimation(Self.glide) { order = next }
-                Haptics.tap()
+                Haptics.move()
             }
             .onEnded { _ in
                 guard held == item else { return }

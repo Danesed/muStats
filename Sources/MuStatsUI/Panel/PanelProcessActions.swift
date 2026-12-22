@@ -42,6 +42,13 @@ struct ProcessSubject: Equatable, Identifiable {
         ownedByUser = process.userName.map { $0 == NSUserName() }
     }
 
+    init(network app: NetworkApp) {
+        id = app.id
+        name = app.name
+        kind = .app(leaderPID: app.leaderPID)
+        path = app.id
+    }
+
     /// Whoever keeps a disk from being ejected.
     init(holder: DiskEjector.Holder) {
         id = holder.id

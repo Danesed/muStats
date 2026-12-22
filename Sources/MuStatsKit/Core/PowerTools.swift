@@ -19,6 +19,8 @@ public final class PowerTools {
     /// The brightness and volume of external monitors, asked for while the tool is on screen.
     public let monitors = MonitorControls()
     public let microphone: MicrophoneMute
+    /// Which microphone the Mac uses while Bluetooth headphones are connected.
+    public let microphoneChoice: MicrophoneChoice
     /// The external disks, looked for while the tool is on screen.
     public let disks = DiskEjector()
     /// What the USB-C cables say of themselves, read while its tool is on screen.
@@ -88,6 +90,7 @@ public final class PowerTools {
         self.settings = settings
         self.sound = AppVolumeController(settings: settings)
         self.microphone = MicrophoneMute(settings: settings)
+        self.microphoneChoice = MicrophoneChoice(settings: settings)
         self.fanHelperInstalled = Self.helperOnDisk()
     }
 
@@ -119,6 +122,7 @@ public final class PowerTools {
     public func stop() {
         sound.stop()
         microphone.stop()
+        microphoneChoice.stop()
         observationTask?.cancel()
         observationTask = nil
         expiryTask?.cancel()
@@ -139,6 +143,7 @@ public final class PowerTools {
         applyLid()
         applyFans()
         microphone.apply()
+        microphoneChoice.apply()
     }
 
     // MARK: Lid closed

@@ -35,12 +35,16 @@ struct PanelTools: View {
     private var monitors: MonitorControls { powerTools?.monitors ?? ToolSamples.monitors }
     private var cables: USBCables { powerTools?.cables ?? ToolSamples.cables }
     private var disks: DiskEjector { powerTools?.disks ?? ToolSamples.disks }
+    /// Which microphone to use, while there are Bluetooth headphones to choose against.
+    private var microphones: MicrophoneChoice.Offer? {
+        powerTools == nil ? ToolSamples.microphones : powerTools?.microphoneChoice.offer
+    }
 
     var body: some View {
         let chosen = settings.settings.panel.visibleTools
         VStack(alignment: .leading, spacing: Design.Space.s) {
             if chosen.isEmpty { NoTools() }
-            ForEach(Self.rows(chosen.filter(hasSomethingToActOn)), id: \.self) { row in
+            ForEach(Self.rows(chosen.filter(hasSomethingToActOn), wideMicrophone: microphones != nil), id: \.self) { row in
                 HStack(alignment: .top, spacing: Design.Space.s) {
                     ForEach(row) { card($0) }
                 }
@@ -55,7 +59,6 @@ struct PanelTools: View {
             guard live else { return }
             // The lid switch needs to know about the helper on an Intel Mac too.
             powerTools?.checkFanHelper()
-            powerTools?.microphone.look()
         }
         .task(id: follows(.fans)) {
             if follows(.fans) { await powerTools?.watchFans() }
@@ -69,14 +72,18 @@ struct PanelTools: View {
         .task(id: follows(.disks)) {
             if follows(.disks) { await powerTools?.disks.watch() }
         }
+        .task(id: follows(.microphone)) {
+            if follows(.microphone) { await powerTools?.microphoneChoice.watch() }
+        }
     }
 
     // MARK: Which, and in what order
 
     /// A tool as wide as half the panel. Two in a row share it.
-    static func isCompact(_ tool: PanelTool) -> Bool { tool == .microphone || tool == .keyboardLock }
-
-    static func rows(_ tools: [PanelTool]) -> [[PanelTool]] {
+    static func rows(_ tools: [PanelTool], wideMicrophone: Bool = false) -> [[PanelTool]] {
+        func isCompact(_ tool: PanelTool) -> Bool {
+            tool == .keyboardLock || (tool == .microphone && !wideMicrophone)
+        }
         var rows: [[PanelTool]] = []
         for tool in tools {
             if isCompact(tool), let last = rows.last, last.count == 1, isCompact(last[0]) {
@@ -115,7 +122,8 @@ struct PanelTools: View {
             case .sound:
                 SoundTool(settings: settings, sound: powerTools?.sound,
                           sample: powerTools == nil ? SoundTool.renderSample : nil, live: live)
-            case .microphone: MicrophoneTool(settings: settings, microphone: powerTools?.microphone)
+            case .microphone:
+                MicrophoneTool(settings: settings, microphone: powerTools?.microphone, offer: microphones)
             case .keyboardLock: KeyboardLockTool()
             case .disks: DiskTool(ejector: disks)
             case .cable: CableTool(connections: cables.connections ?? [])
@@ -183,7 +191,6 @@ struct PanelTools: View {
     /// so a Mac without the helper is asked for the set up when the chip goes on.
     private var lidChip: some View {
         Button {
-            Haptics.tap()
             let wanted = !lidIsOn
             lidAsked = wanted && lidNeedsHelper
             if !lidAsked { settings.update { $0.general.keepAwakeLidClosed = wanted } }
@@ -370,7 +377,6 @@ struct MonitorTool: View {
                     if let volume = monitor.volume {
                         lever(.volume, volume, label: "Volume") {
                             Button {
-                                Haptics.tap()
                                 controls.toggleSound(of: monitor.id)
                             } label: {
                                 Image(systemName: volume > 0 ? "speaker.wave.2.fill" : "speaker.slash.fill")
@@ -425,15 +431,47 @@ struct MonitorTool: View {
 struct MicrophoneTool: View {
     let settings: SettingsStore
     var microphone: MicrophoneMute?
+    /// Set while Bluetooth headphones are connected: which microphone to use then.
+    var offer: MicrophoneChoice.Offer?
 
     var body: some View {
         let isMuted = settings.settings.general.microphoneMuted
+        let keeps = settings.settings.general.keepsMacMicrophone
         ToolHeader(symbol: isMuted ? "mic.slash.fill" : PanelTool.microphone.symbolName,
                    title: PanelTool.microphone.label,
                    value: isMuted ? String(localized: "Muted") : String(localized: "On"),
                    lit: isMuted,
                    help: isMuted ? "Unmute every microphone" : "Mute every microphone, for every app",
-                   action: { settings.update { $0.general.microphoneMuted.toggle() } })
+                   action: { settings.update { $0.general.microphoneMuted.toggle() } }) {
+            if let offer {
+                Text(verbatim: offer.inUse.name)
+                    .font(Design.Text.label)
+                    .foregroundStyle(Design.Palette.secondaryText)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .help("The microphone in use")
+            }
+        }
+        if let offer {
+            Button {
+                settings.update { $0.general.keepsMacMicrophone.toggle() }
+            } label: {
+                ToolChip(isOn: keeps) {
+                    Image(systemName: offer.instead.kind == .builtIn ? "laptopcomputer" : "mic")
+                    if offer.instead.kind == .builtIn {
+                        Text("Use the Mac's microphone")
+                    } else {
+                        Text("Use \(offer.instead.name)")
+                    }
+                }
+            }
+            .buttonStyle(PressableButtonStyle())
+            .help("Bluetooth headphones do not become the microphone")
+            .accessibilityAddTraits(keeps ? [.isToggle, .isSelected] : .isToggle)
+            if !keeps, offer.inUse.kind == .headphones {
+                ToolNote(String(localized: "Headphones can sound worse while an app uses their microphone."))
+            }
+        }
         if let open = microphone?.open, !open.isEmpty {
             WarningLine(text: String(localized: "Still on: \(open.joined(separator: ", "))"))
         }
@@ -710,6 +748,14 @@ enum ToolSamples {
         .init(id: 0x0222_0000, name: "Card Reader", bitsPerSecond: 5_000_000_000),
         .init(id: 0x0223_0000, name: "USB 10/100/1000 LAN", bitsPerSecond: 5_000_000_000, macAddress: "00:e0:4c:12:34:56"),
     ])
+
+    /// `MUSTATS_RENDER_MICROPHONE=headphones`: headphones in use; `mac` for the Mac's own.
+    static var microphones: MicrophoneChoice.Offer? {
+        guard let sample = asked("MICROPHONE") else { return nil }
+        let mac = Microphone(uid: "mac", name: "MacBook Pro Microphone", kind: .builtIn, isDefault: sample == "mac")
+        let headphones = Microphone(uid: "headphones", name: "AirPods Pro", kind: .headphones, isDefault: sample != "mac")
+        return .init(inUse: sample == "mac" ? mac : headphones, instead: mac)
+    }
 
     /// `MUSTATS_RENDER_DISK=ready`, `held`, `ejected`, or `two` for a hub with two disks.
     static let disks: DiskEjector = {

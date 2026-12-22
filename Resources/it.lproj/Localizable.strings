@@ -338,6 +338,9 @@
 "User" = "Utente";
 "Using significant energy" = "Consumano molta energia";
 "Using the most CPU" = "Usano più CPU";
+"Using the network" = "Usano la rete";
+"No app is using the network." = "Nessuna app usa la rete.";
+"%@ down, %@ up" = "%@ in download, %@ in upload";
 "Using the most memory" = "Usano più memoria";
 "View" = "Vista";
 "Warn Again" = "Avvisa di nuovo";
@@ -436,6 +439,7 @@
 "Power adapter" = "Alimentatore";
 "Health and cycles" = "Salute e cicli";
 "Apps using significant energy" = "App che consumano molta energia";
+"Apps using the network" = "App che usano la rete";
 "Connected devices" = "Dispositivi collegati";
 "Pressure and GPU temperature" = "Pressione e temperatura GPU";
 "Fans" = "Ventole";
@@ -555,7 +559,7 @@
 "USB now runs at %@." = "Ora l'USB va a %@.";
 
 /* Tools: the volume of single apps. */
-"A volume for each app" = "Un volume per ogni app";
+"A volume and an output for each app" = "Un volume e un'uscita per ogni app";
 "No app changed" = "Nessuna app modificata";
 "1 app changed" = "1 app modificata";
 "%lld apps changed" = "%lld app modificate";
@@ -563,8 +567,8 @@
 "Mute" = "Muto";
 "No app is playing sound right now." = "Nessuna app sta riproducendo audio in questo momento.";
 "Reset all" = "Ripristina tutto";
-"Back to full volume when you quit μStats." = "Torna al volume pieno quando chiudi μStats.";
-"The volume of %@ could not be changed." = "Non è stato possibile cambiare il volume di %@.";
+"Back to normal when you quit μStats." = "Torna tutto normale quando chiudi μStats.";
+"The sound of %@ could not be changed." = "Non è stato possibile cambiare l'audio di %@.";
 "System Audio Recording is not allowed." = "Registrazione audio di sistema non consentita.";
 "Open Settings…" = "Apri Impostazioni…";
 "Allow…" = "Consenti…";
@@ -669,7 +673,7 @@
 "Mute every microphone" = "Silenzia tutti i microfoni";
 "Still on: %@" = "Ancora attivo: %@";
 "Microphone" = "Microfono";
-"For every app. You can give it a key combination in Shortcuts." = "Per tutte le app. In Scorciatoie puoi assegnargli una combinazione di tasti.";
+"Mute is for every app, and can have a key combination in Shortcuts. Headphones can sound worse while an app uses their microphone." = "Il muto vale per ogni app e può avere una combinazione di tasti in Scorciatoie. Le cuffie possono sentirsi peggio mentre una app usa il loro microfono.";
 "Sets the fans and keeps the Mac awake with the lid closed. You install it once, with your password." = "Imposta le ventole e tiene sveglio il Mac a coperchio chiuso. Si installa una volta, con la tua password.";
 "Keeps the Mac awake with the lid closed. You install it once, with your password." = "Tiene sveglio il Mac a coperchio chiuso. Si installa una volta, con la tua password.";
 "Computer" = "Computer";
@@ -685,3 +689,13 @@
 "Default" = "Predefinito";
 "Mixed" = "Misto";
 "Choose" = "Scegli";
+"With Bluetooth headphones, use the Mac's microphone" = "Con le cuffie Bluetooth usa il microfono del Mac";
+"Use the Mac's microphone" = "Usa il microfono del Mac";
+"Use %@" = "Usa %@";
+"The microphone in use" = "Il microfono in uso";
+"Bluetooth headphones do not become the microphone" = "Le cuffie Bluetooth non diventano il microfono";
+"Headphones can sound worse while an app uses their microphone." = "Le cuffie possono sentirsi peggio mentre una app usa il loro microfono.";
+"Same as the Mac" = "Come il Mac";
+"%@, not connected" = "%@, non collegato";
+"Plays on %@" = "Suona su %@";
+"Where %@ plays" = "Dove suona %@";
