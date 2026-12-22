@@ -49,8 +49,7 @@ struct AppearancePane: View {
                              settings.update { $0.theme.setAllColors(color) }
                          })
             } footer: {
-                SettingsFootnote("All Metrics sets every colour below at once. "
-                                 + "Each metric can still be changed on its own.")
+                SettingsFootnote("All Metrics changes them all. You can still change each one.")
             }
 
             // A board rather than nine rows. One colour per metric is a palette, and a
@@ -77,8 +76,7 @@ struct AppearancePane: View {
             } header: {
                 Text("Rings")
             } footer: {
-                SettingsFootnote("Pick a set, then change any ring to a colour of your own. "
-                                 + "On a light menu bar each colour is drawn a shade darker.")
+                SettingsFootnote("Pick a set, then change any ring. Colours are a little darker on a light menu bar.")
             }
 
             Section {
@@ -87,7 +85,7 @@ struct AppearancePane: View {
             } header: {
                 Text("Alert Warnings")
             } footer: {
-                SettingsFootnote("Tints readings orange or red in the panel when CPU, memory, pressure, temperature, battery or disk reach warning or critical levels.")
+                SettingsFootnote("Orange is a warning, red is critical.")
             }
 
             Section {
@@ -104,7 +102,7 @@ struct AppearancePane: View {
             } header: {
                 Text("Charts")
             } footer: {
-                SettingsFootnote("What the panel shows, history charts included, is in the Panel tab.")
+                SettingsFootnote("To show or hide the charts, go to Panel.")
             }
 
         }

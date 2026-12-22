@@ -1,4 +1,5 @@
 import Foundation
+import IOKit
 
 /// CPU load, per-core utilisation, load average, P/E core split.
 ///
@@ -112,6 +113,7 @@ public final class CPUCollector: MetricSource {
         perCore.reserveCapacity(Int(coreCount))
         var totalUser = 0.0, totalSystem = 0.0, totalIdle = 0.0, totalNice = 0.0
         var performanceBusy = 0.0, performanceTotal = 0.0
+        var middleBusy = 0.0, middleTotal = 0.0
         var efficiencyBusy = 0.0, efficiencyTotal = 0.0
         let kindsUsable = coreKinds.count == Int(coreCount)
 
@@ -139,6 +141,9 @@ public final class CPUCollector: MetricSource {
             case .performance:
                 performanceBusy += user + system + nice
                 performanceTotal += span
+            case .middle:
+                middleBusy += user + system + nice
+                middleTotal += span
             case .efficiency:
                 efficiencyBusy += user + system + nice
                 efficiencyTotal += span
@@ -171,35 +176,74 @@ public final class CPUCollector: MetricSource {
             processCount: processes,
             threadCount: threads,
             performanceBusy: performanceTotal > 0 ? performanceBusy / performanceTotal : nil,
+            middleBusy: middleTotal > 0 ? middleBusy / middleTotal : nil,
             efficiencyBusy: efficiencyTotal > 0 ? efficiencyBusy / efficiencyTotal : nil))
     }
 
-    /// Maps each index of `host_processor_info`'s array onto a core cluster.
+    /// Maps each index of `host_processor_info`'s array onto a kind of core.
     ///
-    /// The kernel numbers logical CPUs starting at the *last* performance level and
-    /// working back to `perflevel0`, so on a 5P/6E machine indices 0...5 are the
-    /// efficiency cluster. That ordering is not documented, so it was verified on this
-    /// hardware: six background-QoS spinners drove indices 0-5 to 100% while five
-    /// user-interactive spinners drove indices 6-10 instead.
+    /// The device tree says what each logical CPU is, and that is what is used. Where it
+    /// cannot be read the order is the fallback, for two kinds only: the kernel numbers
+    /// logical CPUs from the *last* performance level back to `perflevel0`, so on a 5P/6E
+    /// machine indices 0...5 are the efficiency cluster. That was verified by driving
+    /// each cluster with threads of its own class. On a chip with three kinds the order is
+    /// not known, and nothing is claimed.
     private static func resolveCoreKinds() -> [CoreKind] {
         let logical = sysctlInt("hw.logicalcpu") ?? sysctlInt("hw.ncpu") ?? 0
         guard logical > 0 else { return [] }
-
-        let unknown = [CoreKind](repeating: .unknown, count: logical)
         // Intel Macs have no perflevel keys at all; a single level means every core is
-        // the same and there is no meaningful P/E split to report.
-        guard let levels = sysctlInt("hw.nperflevels"), levels > 1 else { return unknown }
+        // the same and there is no split to report.
+        let levels = sysctlInt("hw.nperflevels") ?? 1
+        let counts = (0..<max(levels, 0)).map { sysctlInt("hw.perflevel\($0).logicalcpu") ?? 0 }
+        return coreKinds(logical: logical, counts: counts, clusterTypes: clusterTypes())
+    }
 
-        var kinds: [CoreKind] = []
-        kinds.reserveCapacity(logical)
-        for level in stride(from: levels - 1, through: 0, by: -1) {
-            guard let count = sysctlInt("hw.perflevel\(level).logicalcpu"), count > 0 else { return unknown }
-            kinds.append(contentsOf: [CoreKind](repeating: level == 0 ? .performance : .efficiency,
-                                                count: count))
+    /// `counts` is the number of cores in each performance level, the fastest first;
+    /// `clusterTypes` is what the device tree says of each logical CPU: `P` for the
+    /// fastest kind, `M` for the one between on a chip that has it, `E` for the slowest.
+    /// An M5 Max, with no efficiency cores, says `P` and `M`.
+    static func coreKinds(logical: Int, counts: [Int], clusterTypes: [Int: Character]) -> [CoreKind] {
+        let unknown = [CoreKind](repeating: .unknown, count: logical)
+        let names: [CoreKind] = counts.count == 3 ? [.performance, .middle, .efficiency] : [.performance, .efficiency]
+        // Counts that do not add up to the logical CPUs the kernel reports would label
+        // some core wrongly: better "unknown".
+        guard (2...3).contains(counts.count), counts.allSatisfy({ $0 > 0 }),
+              counts.reduce(0, +) == logical else { return unknown }
+
+        let present = "PME".filter { type in clusterTypes.values.contains(type) }
+        if present.count == counts.count {
+            let kinds = (0..<logical).map { index -> CoreKind in
+                guard let type = clusterTypes[index], let level = Array(present).firstIndex(of: type) else { return .unknown }
+                return names[level]
+            }
+            if names.indices.allSatisfy({ level in kinds.filter { $0 == names[level] }.count == counts[level] }) {
+                return kinds
+            }
         }
-        // If the clusters do not account for exactly the logical CPUs the kernel
-        // reports, the index mapping is a guess — say "unknown" rather than mislabel.
-        return kinds.count == logical ? kinds : unknown
+        guard counts.count == 2 else { return unknown }
+        return [CoreKind](repeating: .efficiency, count: counts[1]) + [CoreKind](repeating: .performance, count: counts[0])
+    }
+
+    /// The letter the device tree gives each logical CPU's cluster. Read once: the cores
+    /// of a Mac do not change.
+    private static func clusterTypes() -> [Int: Character] {
+        let cpus = IORegistryEntryFromPath(kIOMainPortDefault, "IODeviceTree:/cpus")
+        guard cpus != 0 else { return [:] }
+        defer { IOObjectRelease(cpus) }
+        var iterator: io_iterator_t = 0
+        guard IORegistryEntryGetChildIterator(cpus, "IODeviceTree", &iterator) == KERN_SUCCESS else { return [:] }
+        defer { IOObjectRelease(iterator) }
+        var types: [Int: Character] = [:]
+        while case let cpu = IOIteratorNext(iterator), cpu != 0 {
+            defer { IOObjectRelease(cpu) }
+            guard let index = IORegistryEntryCreateCFProperty(cpu, "logical-cpu-id" as CFString, nil, 0)?
+                    .takeRetainedValue() as? Int,
+                  let type = IORegistryEntryCreateCFProperty(cpu, "cluster-type" as CFString, nil, 0)?
+                    .takeRetainedValue() as? Data,
+                  let letter = type.first else { continue }
+            types[index] = Character(UnicodeScalar(letter))
+        }
+        return types
     }
 
     /// Exact, and cheap enough to run every sample: one `proc_listpids` costs ~0.01 ms

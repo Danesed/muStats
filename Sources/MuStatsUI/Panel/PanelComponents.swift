@@ -109,7 +109,7 @@ struct PanelCoreRow: View {
             if trailingSpacer { Spacer(minLength: 0) }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(loads.count) \(label)")
+        .accessibilityLabel(label)
         .accessibilityValue(busy.map { formatter.percent($0) } ?? "")
     }
 }

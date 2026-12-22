@@ -82,11 +82,9 @@ struct MenuBarPane: View {
                     .disabled(!isVisible || !settings.settings.menuBar.showsActiveTools)
             } footer: {
                 VStack(alignment: .leading, spacing: Design.Space.xs) {
-                    SettingsFootnote("A small pill at the end of the readouts while keep awake "
-                                     + "or the fan speed is on.")
+                    SettingsFootnote("A pill at the end of the readouts for each tool that is on.")
                     if settings.settings.menuBar.showsRings {
-                        SettingsFootnote("The readouts below are shown beside the rings, except those "
-                                         + "a ring already shows. Ring colours are in Appearance.")
+                        SettingsFootnote("A reading on a ring is not repeated beside it. Ring colours are in Appearance.")
                     }
                 }
             }
@@ -112,11 +110,7 @@ struct MenuBarPane: View {
             } header: {
                 Text("Layout")
             } footer: {
-                Text("One item keeps the readouts together and in order. Separate items "
-                     + "can be rearranged among your other menu bar icons, and macOS "
-                     + "hides them one at a time when the bar runs out of room.")
-                .font(.callout)
-                .foregroundStyle(Design.Palette.secondaryText)
+                SettingsFootnote("Separate items can sit among your other icons. macOS hides them one by one when the bar is full.")
             }
             .disabled(!isVisible)
 
@@ -127,10 +121,7 @@ struct MenuBarPane: View {
                 } header: {
                     Text("Battery")
                 } footer: {
-                    Text("While charging or on power adapter the battery shows the bolt "
-                         + "or the plug instead.")
-                    .font(.callout)
-                    .foregroundStyle(Design.Palette.secondaryText)
+                    SettingsFootnote("On a charger it shows the bolt or the plug instead.")
                 }
                 .disabled(!isVisible)
             }
@@ -177,7 +168,7 @@ struct MenuBarPane: View {
                 .labelsHidden()
                 .disabled(isLastEnabled(item))
                 .help(isLastEnabled(item)
-                      ? "At least one readout must stay visible so the menu bar item remains clickable."
+                      ? "One readout must stay, or there is nothing to click."
                       : "Show \(item.metric.label) in the menu bar")
                 .accessibilityLabel("Show \(item.metric.label)")
 

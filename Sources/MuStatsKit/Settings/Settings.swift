@@ -684,6 +684,10 @@ public struct PanelSettings: Sendable, Codable, Equatable {
     public var hiddenModules: Set<PanelModule>
     /// Pieces of the panel the user switched off. Empty shows everything.
     public var hiddenElements: Set<PanelElement>
+    /// The order the user gave the tools, read through `orderedTools` as the modules' is.
+    public var toolOrder: [PanelTool]
+    /// Tools left out of the Tools tab. One that is on stays on.
+    public var hiddenTools: Set<PanelTool>
 
     public func shows(_ element: PanelElement) -> Bool { !hiddenElements.contains(element) }
 
@@ -708,7 +712,9 @@ public struct PanelSettings: Sendable, Codable, Equatable {
                 opensOnAlert: Bool = true,
                 statusLine: PanelStatusLine = .always,
                 hiddenModules: Set<PanelModule> = [],
-                hiddenElements: Set<PanelElement> = []) {
+                hiddenElements: Set<PanelElement> = [],
+                toolOrder: [PanelTool] = [],
+                hiddenTools: Set<PanelTool> = []) {
         self.collapsedModules = Self.accordion(collapsedModules)
         self.showsHistoryChart = showsHistoryChart
         self.defaultHistoryRange = defaultHistoryRange
@@ -723,6 +729,8 @@ public struct PanelSettings: Sendable, Codable, Equatable {
         self.statusLine = statusLine
         self.hiddenModules = hiddenModules
         self.hiddenElements = hiddenElements
+        self.toolOrder = toolOrder
+        self.hiddenTools = hiddenTools
     }
 
     /// The collapsed set after a click on `module`'s header.
@@ -766,11 +774,19 @@ public struct PanelSettings: Sendable, Codable, Equatable {
     /// Every module, in the user's order, hidden ones included. Modules the stored
     /// order does not name, a new release's or all of them before the first drag,
     /// follow in declaration order.
-    public var orderedModules: [PanelModule] {
-        var seen = Set<PanelModule>()
-        let ordered = moduleOrder.filter { seen.insert($0).inserted }
-        return ordered + PanelModule.allCases.filter { !seen.contains($0) }
+    public var orderedModules: [PanelModule] { Self.ordered(moduleOrder) }
+
+    private static func ordered<Entry: CaseIterable & Hashable>(_ stored: [Entry]) -> [Entry] {
+        var seen = Set<Entry>()
+        return (stored + Entry.allCases).filter { seen.insert($0).inserted }
     }
+
+    /// Every tool this Mac can use, in the user's order, hidden ones included.
+    public var orderedTools: [PanelTool] { Self.ordered(toolOrder).filter(\.isAvailable) }
+
+    /// The tools of the Tools tab, in the user's order. Some also need something to act
+    /// on: see `PanelTool.condition`.
+    public var visibleTools: [PanelTool] { orderedTools.filter { !hiddenTools.contains($0) } }
 
     /// The modules the panel shows, in the user's order.
     public var visibleModules: [PanelModule] {
@@ -791,6 +807,7 @@ public struct PanelSettings: Sendable, Codable, Equatable {
     private enum CodingKeys: String, CodingKey {
         case collapsedModules, showsHistoryChart, defaultHistoryRange, showsAlertColors, moduleOrder, showsToday
         case showsDeveloperTools, showsLiveChip, showsTools, showsGauges, opensOnAlert, statusLine, hiddenModules, hiddenElements
+        case toolOrder, hiddenTools
     }
 
     /// Decoded leniently, and settings files written before the panel pane was removed
@@ -813,8 +830,12 @@ public struct PanelSettings: Sendable, Codable, Equatable {
         hiddenModules = c.value(.hiddenModules, or: [])
         // Read one by one, so a piece a newer build removed drops out instead of
         // losing the whole set.
-        let rawElements = (try? c.decodeIfPresent([String].self, forKey: .hiddenElements)) ?? []
-        hiddenElements = Set(rawElements.compactMap(PanelElement.init(rawValue:)))
+        func known<Entry: RawRepresentable<String>>(_ key: CodingKeys) -> [Entry] {
+            ((try? c.decodeIfPresent([String].self, forKey: key)) ?? []).compactMap(Entry.init(rawValue:))
+        }
+        hiddenElements = Set(known(.hiddenElements))
+        toolOrder = known(.toolOrder)
+        hiddenTools = Set(known(.hiddenTools))
     }
 }
 
@@ -1104,12 +1125,17 @@ public enum ShortcutAction: String, Sendable, Codable, CaseIterable, Equatable, 
     case togglePanel = "togglePanel"
     case toggleMenuBarItem = "toggleMenuBarItem"
     case openSettings = "openSettings"
+    // New ones go last: a hot key is known to the system by its place in this list.
+    case muteMicrophone = "muteMicrophone"
+    case lockKeyboard = "lockKeyboard"
 
     public var label: String {
         switch self {
         case .togglePanel: return "Show / Hide Panel"
         case .toggleMenuBarItem: return "Show / Hide Menu Bar Item"
         case .openSettings: return "Open Settings"
+        case .muteMicrophone: return "Mute / Unmute Microphone"
+        case .lockKeyboard: return "Lock Keyboard"
         }
     }
 }
@@ -1157,6 +1183,9 @@ public struct GeneralSettings: Sendable, Codable, Equatable {
     /// When the session ends by itself. Nil with `keepAwake` on is "Always". A date
     /// already past at launch ends the session there.
     public var keepAwakeUntil: Date?
+    /// The process the session waits for, when it ends with one and not at a time. Set
+    /// all three through `keepAwakeSession`.
+    public var keepAwakeWhile: AwaitedProcess?
     /// Keep the session going with the lid closed too. Closing the lid is forced
     /// sleep, which no power assertion can stop: this goes through the root helper
     /// (`pmset disablesleep`), and only while a keep-awake session is on.
@@ -1175,6 +1204,16 @@ public struct GeneralSettings: Sendable, Codable, Equatable {
     /// listener, no tap, and no permission asked. The volumes above are kept for when
     /// it is turned on again.
     public var soundByAppEnabled: Bool
+    /// The apps that always run on the efficiency cores, by bundle identifier, with the
+    /// name to show while they are closed. Empty, nothing about it runs.
+    public var efficiencyApps: [String: String]
+    /// Every microphone muted, for every app.
+    public var microphoneMuted: Bool
+    /// The volume each microphone had before it was muted, by device identifier. Kept on
+    /// disk so a crash while muted does not lose them.
+    public var microphoneVolumes: [String: Double]
+    /// The taps in the trackpad: levers, switches, rows that move.
+    public var hapticFeedback: Bool
 
     public init(updateInterval: TimeInterval = 2,
                 launchAtLogin: Bool = true,
@@ -1190,10 +1229,15 @@ public struct GeneralSettings: Sendable, Codable, Equatable {
                 showsDockIcon: Bool = false,
                 keepAwake: Bool = false,
                 keepAwakeUntil: Date? = nil,
+                keepAwakeWhile: AwaitedProcess? = nil,
                 keepAwakeLidClosed: Bool = false,
                 fanPercent: Int = 0,
                 appVolumes: [String: Int] = [:],
-                soundByAppEnabled: Bool = false) {
+                soundByAppEnabled: Bool = false,
+                efficiencyApps: [String: String] = [:],
+                microphoneMuted: Bool = false,
+                microphoneVolumes: [String: Double] = [:],
+                hapticFeedback: Bool = true) {
         self.updateInterval = updateInterval
         self.launchAtLogin = launchAtLogin
         self.appearance = appearance
@@ -1208,10 +1252,15 @@ public struct GeneralSettings: Sendable, Codable, Equatable {
         self.showsDockIcon = showsDockIcon
         self.keepAwake = keepAwake
         self.keepAwakeUntil = keepAwakeUntil
+        self.keepAwakeWhile = keepAwakeWhile
         self.keepAwakeLidClosed = keepAwakeLidClosed
         self.fanPercent = min(max(fanPercent, 0), 100)
         self.appVolumes = AppVolumeScale.sanitized(appVolumes)
         self.soundByAppEnabled = soundByAppEnabled
+        self.efficiencyApps = efficiencyApps.filter { !$0.key.isEmpty }
+        self.microphoneMuted = microphoneMuted
+        self.microphoneVolumes = microphoneVolumes
+        self.hapticFeedback = hapticFeedback
     }
 
     public static let allowedIntervals: [TimeInterval] = [0.5, 1, 2, 3, 5, 10, 30]
@@ -1219,8 +1268,9 @@ public struct GeneralSettings: Sendable, Codable, Equatable {
     private enum CodingKeys: String, CodingKey {
         case updateInterval, launchAtLogin, appearance, temperatureUnit, networkRateUnit
         case byteUnitStyle, showsPercentSign, throttlesWhenOccluded, pausesOnLowPower, livePanel
-        case fetchesPublicIP, showsDockIcon, keepAwake, keepAwakeUntil, keepAwakeLidClosed, fanPercent
-        case appVolumes, soundByAppEnabled
+        case fetchesPublicIP, showsDockIcon, keepAwake, keepAwakeUntil, keepAwakeWhile, keepAwakeLidClosed
+        case fanPercent
+        case appVolumes, soundByAppEnabled, efficiencyApps, microphoneMuted, microphoneVolumes, hapticFeedback
     }
 
     /// Read, never written: 0.2.4 stored the fans as an on/off switch.
@@ -1244,12 +1294,17 @@ public struct GeneralSettings: Sendable, Codable, Equatable {
         showsDockIcon = c.value(.showsDockIcon, or: false)
         keepAwake = c.value(.keepAwake, or: false)
         keepAwakeUntil = c.value(.keepAwakeUntil, or: nil as Date?)
+        keepAwakeWhile = c.value(.keepAwakeWhile, or: nil as AwaitedProcess?)
         keepAwakeLidClosed = c.value(.keepAwakeLidClosed, or: false)
         let legacy = try decoder.container(keyedBy: LegacyKeys.self)
         let wasMaximum = legacy.value(.fansMaximum, or: false)
         fanPercent = min(max(c.value(.fanPercent, or: wasMaximum ? 100 : 0), 0), 100)
         appVolumes = AppVolumeScale.sanitized(c.value(.appVolumes, or: [:]))
         soundByAppEnabled = c.value(.soundByAppEnabled, or: false)
+        efficiencyApps = c.value(.efficiencyApps, or: [:]).filter { !$0.key.isEmpty }
+        microphoneMuted = c.value(.microphoneMuted, or: false)
+        microphoneVolumes = c.value(.microphoneVolumes, or: [:])
+        hapticFeedback = c.value(.hapticFeedback, or: true)
     }
 }
 

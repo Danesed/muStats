@@ -86,7 +86,12 @@ public final class SettingsStore {
     public func resetSection(_ section: SettingsSection) {
         update { s in
             switch section {
-            case .general: s.general = GeneralSettings()
+            case .general:
+                var general = GeneralSettings()
+                // Without them a microphone muted now could not be opened again.
+                general.microphoneMuted = s.general.microphoneMuted
+                general.microphoneVolumes = s.general.microphoneVolumes
+                s.general = general
             case .menuBar: s.menuBar = MenuBarSettings()
             case .panel:
                 // What the panel shows goes back to the default; the order and the
@@ -96,6 +101,9 @@ public final class SettingsStore {
                 panel.moduleOrder = s.panel.moduleOrder
                 panel.collapsedModules = s.panel.collapsedModules
                 panel.showsAlertColors = s.panel.showsAlertColors
+                // The tools are the Tools pane's.
+                panel.toolOrder = s.panel.toolOrder
+                panel.hiddenTools = s.panel.hiddenTools
                 s.panel = panel
             case .charts: s.charts = ChartSettings()
             case .notifications: s.notifications = NotificationSettings()
@@ -103,10 +111,12 @@ public final class SettingsStore {
             case .theme: s.theme = ThemeSettings()
             case .tools:
                 // The tools' switches live in General; resetting Tools turns them off.
-                s.general.keepAwake = false
-                s.general.keepAwakeUntil = nil
+                s.general.keepAwakeSession = .off
                 s.general.keepAwakeLidClosed = false
                 s.general.fanPercent = 0
+                s.general.microphoneMuted = false
+                s.panel.toolOrder = []
+                s.panel.hiddenTools = []
             }
         }
     }

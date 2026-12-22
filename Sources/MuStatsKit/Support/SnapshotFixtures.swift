@@ -347,6 +347,9 @@ public enum SnapshotFixtures {
             "Xcode": (23, 1_610_612_736), "Google Chrome": (41, 8_053_063_680), "Music": (3, 96_468_992),
         ]
         for index in apps.indices {
+            if let share = [ "Xcode": 0.93, "Google Chrome": 0.28, "Music": 0.04 ][apps[index].name] {
+                apps[index].cores = CoreUse(kind: share > 0.5 ? .performance : .efficiency, performanceShare: share)
+            }
             guard let extra = extras[apps[index].name] else { continue }
             apps[index].processCount = extra.count
             apps[index].memoryBytes += extra.memory

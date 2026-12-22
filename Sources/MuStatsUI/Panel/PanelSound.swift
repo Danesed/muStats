@@ -42,17 +42,10 @@ struct SoundTool: View {
     private var isOn: Bool { sample != nil || settings.settings.general.soundByAppEnabled }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Design.Space.s) {
-            ToolReadout(title: "Sound by app",
-                        value: isOn ? Self.summary(volumes.count) : String(localized: "Off"),
-                        lit: isOn && !volumes.isEmpty) {
-                Toggle("Sound by app", isOn: Binding(
-                    get: { isOn },
-                    set: { on in settings.update { $0.general.soundByAppEnabled = on } }))
-                    .toggleStyle(.switch)
-                    .controlSize(.mini)
-                    .labelsHidden()
-            }
+        VStack(alignment: .leading, spacing: Design.Space.m) {
+            ToolHeader(symbol: PanelTool.sound.symbolName, title: PanelTool.sound.label,
+                       value: isOn ? Self.summary(volumes.count) : String(localized: "Off"), lit: isOn,
+                       action: { settings.update { $0.general.soundByAppEnabled.toggle() } })
             if isOn {
                 SoundAppList(settings: settings, sound: sound,
                              apps: sample ?? sound?.apps ?? [],

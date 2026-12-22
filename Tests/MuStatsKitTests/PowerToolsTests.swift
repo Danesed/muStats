@@ -99,3 +99,99 @@ struct PowerToolsTests {
     }
 
 }
+
+@Suite("Keep awake until something ends")
+@MainActor
+struct KeepAwakeSessionTests {
+    private func store() -> SettingsStore {
+        SettingsStore(directory: FileManager.default.temporaryDirectory.appendingPathComponent("awake-\(UUID().uuidString)"))
+    }
+
+    /// A real process that ends when it is told to.
+    private func sleeper() throws -> (process: Process, awaited: AwaitedProcess) {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/sleep")
+        process.arguments = ["30"]
+        try process.run()
+        let identity = try #require(ProcessIdentity.current(of: process.processIdentifier))
+        return (process, AwaitedProcess(name: "sleep", identity: identity))
+    }
+
+    private func wait(_ done: @MainActor () -> Bool) async {
+        for _ in 0..<200 where !done() { try? await Task.sleep(for: .milliseconds(10)) }
+    }
+
+    @Test("each kind of session clears the end of the one before it")
+    func exclusive() {
+        var general = GeneralSettings()
+        let process = AwaitedProcess(name: "Xcode", identity: .init(pid: 9, startSeconds: 1, startMicroseconds: 0))
+        #expect(general.keepAwakeSession == .off)
+        for session in [KeepAwakeSession.whileRunning(process), .until(Date(timeIntervalSince1970: 10)), .always,
+                        .whileRunning(process), .off] {
+            general.keepAwakeSession = session
+            #expect(general.keepAwakeSession == session)
+        }
+        #expect(general.keepAwakeUntil == nil && general.keepAwakeWhile == nil)
+    }
+
+    @Test("it is written down, and a file from before it reads as none")
+    func stored() throws {
+        var general = GeneralSettings()
+        general.keepAwakeSession = .whileRunning(.init(name: "ffmpeg", identity: .init(pid: 9, startSeconds: 7, startMicroseconds: 8)))
+        let read = try JSONDecoder().decode(GeneralSettings.self, from: JSONEncoder().encode(general))
+        #expect(read.keepAwakeSession == general.keepAwakeSession)
+        let old = try JSONDecoder().decode(GeneralSettings.self, from: Data(#"{"keepAwake":true}"#.utf8))
+        #expect(old.keepAwakeSession == .always)
+    }
+
+    @Test("the session holds the Mac while the process runs and ends when it exits")
+    func endsWithProcess() async throws {
+        let store = store()
+        let (process, awaited) = try sleeper()
+        defer { process.terminate() }
+        let tools = PowerTools(settings: store)
+        tools.start()
+        defer { tools.stop() }
+        store.update { $0.general.keepAwakeSession = .whileRunning(awaited) }
+        await wait { tools.keepAwakeActive }
+        #expect(tools.keepAwakeActive)
+        process.terminate()
+        await wait { !tools.keepAwakeActive }
+        #expect(!tools.keepAwakeActive)
+        #expect(store.settings.general.keepAwakeSession == .off)
+    }
+
+    @Test("a process that ended while μStats was closed ends the session at launch")
+    func endedBefore() async throws {
+        let store = store()
+        let (process, awaited) = try sleeper()
+        process.terminate()
+        process.waitUntilExit()
+        store.update { $0.general.keepAwakeSession = .whileRunning(awaited) }
+        let tools = PowerTools(settings: store)
+        tools.start()
+        defer { tools.stop() }
+        await wait { store.settings.general.keepAwakeSession == .off }
+        #expect(!tools.keepAwakeActive)
+        #expect(store.settings.general.keepAwakeSession == .off)
+    }
+
+    @Test("choosing another session stops waiting for the process")
+    func replaced() async throws {
+        let store = store()
+        let (process, awaited) = try sleeper()
+        defer { process.terminate() }
+        let tools = PowerTools(settings: store)
+        tools.start()
+        defer { tools.stop() }
+        store.update { $0.general.keepAwakeSession = .whileRunning(awaited) }
+        await wait { tools.keepAwakeActive }
+        store.update { $0.general.keepAwakeSession = .always }
+        try await Task.sleep(for: .milliseconds(50))
+        process.terminate()
+        process.waitUntilExit()
+        try await Task.sleep(for: .milliseconds(150))
+        #expect(tools.keepAwakeActive)
+        #expect(store.settings.general.keepAwakeSession == .always)
+    }
+}

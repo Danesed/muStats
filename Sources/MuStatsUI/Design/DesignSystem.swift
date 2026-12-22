@@ -110,6 +110,13 @@ public enum Design {
             appearance.isDark ? NSColor(white: 1, alpha: 0.08) : NSColor(white: 0, alpha: 0.06)
         })
 
+        /// Something to press: a badge, a chip, a small button. Lighter than a track,
+        /// which has to hold its own under a coloured bar.
+        public static let controlFill = Color(nsColor: NSColor(name: nil) { appearance in
+            appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+                ? NSColor.white.withAlphaComponent(0.15) : NSColor.black.withAlphaComponent(0.075)
+        })
+
         /// Track behind bars, rings and gauges.
         ///
         /// A bar whose track is invisible communicates magnitude while withholding

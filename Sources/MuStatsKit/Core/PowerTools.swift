@@ -16,6 +16,13 @@ public final class PowerTools {
     /// with nothing to do with power: it rides here so that everything already
     /// handed the tools, the panel, the Settings window, reaches it too.
     public let sound: AppVolumeController
+    /// The brightness and volume of external monitors, asked for while the tool is on screen.
+    public let monitors = MonitorControls()
+    public let microphone: MicrophoneMute
+    /// The external disks, looked for while the tool is on screen.
+    public let disks = DiskEjector()
+    /// What the USB-C cables say of themselves, read while its tool is on screen.
+    public let cables = USBCables()
     private let keeper = KeepAwake()
     private let fanClient = FanControlClient()
     private var observationTask: Task<Void, Never>?
@@ -23,6 +30,8 @@ public final class PowerTools {
     /// changes. Nothing polls: the session ends on this one wake-up.
     private var expiryTask: Task<Void, Never>?
     private var expiryDate: Date?
+    /// The process a session waits for, while one does.
+    private var exitWatch: ProcessExitWatch?
     private var thermalObserver: NSObjectProtocol?
     /// What the helper was last told about the lid, so a settings echo is not a command.
     private var lidCommanded = false
@@ -78,6 +87,7 @@ public final class PowerTools {
     public init(settings: SettingsStore) {
         self.settings = settings
         self.sound = AppVolumeController(settings: settings)
+        self.microphone = MicrophoneMute(settings: settings)
         self.fanHelperInstalled = Self.helperOnDisk()
     }
 
@@ -108,10 +118,13 @@ public final class PowerTools {
 
     public func stop() {
         sound.stop()
+        microphone.stop()
         observationTask?.cancel()
         observationTask = nil
         expiryTask?.cancel()
         expiryTask = nil
+        exitWatch?.cancel()
+        exitWatch = nil
         if let thermalObserver { NotificationCenter.default.removeObserver(thermalObserver) }
         thermalObserver = nil
         keeper.stop()
@@ -125,6 +138,7 @@ public final class PowerTools {
         applyKeepAwake()
         applyLid()
         applyFans()
+        microphone.apply()
     }
 
     // MARK: Lid closed
@@ -155,7 +169,7 @@ public final class PowerTools {
                 self.lidClosedActive = false
                 if wanted {
                     self.lidClosedNotice = self.fanHelperOutdated
-                        ? String(localized: "This helper is from an older μStats. Update it to keep the Mac awake with the lid closed.")
+                        ? String(localized: "Update the helper to use this.")
                         : words
                     self.settings.update { $0.general.keepAwakeLidClosed = false }
                 }
@@ -178,10 +192,10 @@ public final class PowerTools {
     private func lidStopReason() -> String? {
         let thermal = ProcessInfo.processInfo.thermalState
         if thermal == .serious || thermal == .critical {
-            return String(localized: "The Mac got hot, so it can sleep with the lid closed again.")
+            return String(localized: "Lid closed turned off: the Mac got hot.")
         }
         if let battery = Self.batteryOnBattery(), battery <= Self.lidClosedBatteryFloor {
-            return String(localized: "The battery reached \(battery)%, so the Mac can sleep with the lid closed again.")
+            return String(localized: "Lid closed turned off: the battery is at \(battery)%.")
         }
         return nil
     }
@@ -218,26 +232,46 @@ public final class PowerTools {
         let general = settings.settings.general
         // A session whose end has passed, at launch or while the Mac was asleep, ends
         // here instead of holding the Mac for a moment it no longer wants.
-        if general.keepAwake, let until = general.keepAwakeUntil, until <= Date() {
-            settings.update {
-                $0.general.keepAwake = false
-                $0.general.keepAwakeUntil = nil
-            }
+        if case .until(let end) = general.keepAwakeSession, end <= Date() {
+            settings.update { $0.general.keepAwakeSession = .off }
+            return
+        }
+        // So does one whose process ended while μStats was not running.
+        guard watchProcess(of: general.keepAwakeSession) else {
+            settings.update { $0.general.keepAwakeSession = .off }
             return
         }
         let wanted = general.keepAwake
         if wanted, !keeper.isActive {
             if !keeper.start() {
-                settings.update {
-                    $0.general.keepAwake = false
-                    $0.general.keepAwakeUntil = nil
-                }
+                settings.update { $0.general.keepAwakeSession = .off }
             }
         } else if !wanted, keeper.isActive {
             keeper.stop()
         }
         if keepAwakeActive != keeper.isActive { keepAwakeActive = keeper.isActive }
         scheduleExpiry(wanted ? general.keepAwakeUntil : nil)
+    }
+
+    /// Follows the process the session waits for, and none when it waits for none. False
+    /// when that process is no longer there.
+    private func watchProcess(of session: KeepAwakeSession) -> Bool {
+        guard case .whileRunning(let awaited) = session else {
+            exitWatch?.cancel()
+            exitWatch = nil
+            return true
+        }
+        guard exitWatch?.identity != awaited.identity else { return true }
+        exitWatch?.cancel()
+        exitWatch = ProcessExitWatch(awaited.identity) { [weak self] in
+            guard let self, self.exitWatch?.identity == awaited.identity else { return }
+            self.exitWatch?.cancel()
+            self.exitWatch = nil
+            // Unless the user has chosen something else in the meantime.
+            guard self.settings.settings.general.keepAwakeWhile == awaited else { return }
+            self.settings.update { $0.general.keepAwakeSession = .off }
+        }
+        return exitWatch != nil
     }
 
     private func scheduleExpiry(_ until: Date?) {
@@ -277,7 +311,7 @@ public final class PowerTools {
                 let words = Self.describe(error)
                 if words.contains("unknown command") { self.helperSpeaksOldProtocol = true }
                 self.fanError = self.fanHelperOutdated
-                    ? String(localized: "This fan helper is from an older μStats. Update it to use the slider.")
+                    ? String(localized: "Update the helper to use this.")
                     : words
                 // The intention could not be carried out: the helper has put every fan
                 // back to automatic, and the slider says so.
@@ -298,7 +332,7 @@ public final class PowerTools {
         let share = settings.settings.general.fanPercent
         guard share > 0, share < 100 else { return }
         settings.update { $0.general.fanPercent = 0 }
-        fanError = String(localized: "The Mac got hot, so macOS controls the fans again.")
+        fanError = String(localized: "Back to Auto: the Mac got hot.")
     }
 
     /// Ask the helper how things actually stand. Driven by the panel while the Tools
@@ -341,9 +375,9 @@ public final class PowerTools {
         }
         switch failure {
         case .unreachable:
-            return String(localized: "The fan helper is not answering. Remove it and install it again.")
+            return String(localized: "The helper does not answer. Remove it in Settings > Tools, then set it up again.")
         case .malformedResponse:
-            return String(localized: "The fan helper sent a reply μStats cannot read. Remove it and install it again.")
+            return String(localized: "The helper does not answer. Remove it in Settings > Tools, then set it up again.")
         }
     }
 
@@ -400,7 +434,7 @@ public final class PowerTools {
     }
 
     public func installFanHelper(completion: @escaping @MainActor (InstallOutcome) -> Void) {
-        runPrivilegedHelperCommand("--install", missing: String(localized: "This build of μStats has no fan helper.")) { [weak self] outcome in
+        runPrivilegedHelperCommand("--install", missing: String(localized: "This build of μStats has no helper.")) { [weak self] outcome in
             self?.checkFanHelper()
             if case .installed = outcome {
                 self?.fanError = nil
@@ -418,7 +452,7 @@ public final class PowerTools {
     /// cannot delete itself from underneath its own feet. macOS asks for the
     /// password once more, as it should.
     public func uninstallFanHelper(completion: @escaping @MainActor (InstallOutcome) -> Void) {
-        runPrivilegedHelperCommand("--uninstall", missing: String(localized: "This build of μStats has no fan helper.")) { [weak self] outcome in
+        runPrivilegedHelperCommand("--uninstall", missing: String(localized: "This build of μStats has no helper.")) { [weak self] outcome in
             self?.checkFanHelper()
             if case .installed = outcome {
                 self?.fanStatus = nil

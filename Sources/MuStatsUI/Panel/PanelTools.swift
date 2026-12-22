@@ -1,17 +1,12 @@
 import SwiftUI
+import AppKit
 import MuStatsKit
 
 /// The Tools tab: the things μStats *does* rather than the things it measures.
 ///
-/// One home for actions, kept out of the Now tab because a reading and a switch are
-/// not the same object: the readings answer "how is the Mac", these answer "do this
-/// for me". Everything here is on-demand: a tool that is off costs no sampling, no
-/// helper, no redraws.
-///
-/// Every tool is built like the faceplate of the thing it replaces, a wind-up timer
-/// or a blower control: what it is doing now, set large; under it one lever on a
-/// printed scale, across the whole width of the card; then a sentence. The lever is
-/// the whole control: no switch beside it saying the same.
+/// A card for each tool the user keeps, in the order they gave them. A tool that acts on
+/// something, a monitor, a disk, a cable, is there only while that something is. Nothing
+/// here costs anything while it is off.
 struct PanelTools: View {
     let settings: SettingsStore
     /// Absent in the offscreen renderer, which holds no assertions and talks to no
@@ -24,102 +19,133 @@ struct PanelTools: View {
     /// seconds before the window is released, and nothing here should run for them:
     /// no fan polls, no countdown redraws.
     var live = true
+    /// The list to choose and order the tools from, in place of the tools.
+    var isArranging: Binding<Bool> = .constant(false)
 
-    /// `MUSTATS_RENDER_FANS=1`: two fans as the helper reports them at 40%.
-    static var renderSample: FanStatus? {
-        guard ProcessInfo.processInfo.environment["MUSTATS_RENDER_FANS"] != nil else { return nil }
-        return FanStatus(percent: 40, fans: [
-            .init(index: 0, rpm: 2604, mode: 1, minRPM: 1200, maxRPM: 4710),
-            .init(index: 1, rpm: 2742, mode: 1, minRPM: 1300, maxRPM: 4980),
-        ])
-    }
-
-    static var fanControlSupported: Bool {
-        #if arch(arm64)
-        return true
-        #else
-        return false
-        #endif
-    }
-
-    @Environment(\.processActions) private var processActions
-    @State private var working = false
-    @State private var installError: String?
-    /// The stop under the finger while a lever is dragged, shown in the tool's readout.
+    /// The stop under the finger while a lever is dragged, shown in the tool's header.
     @State private var awakePreview: Int?
     @State private var fanPreview: Int?
+    /// What the fans go back to when their badge is pressed.
+    @State private var lastFanShare = 50
     /// The lid switch was turned on with no helper to carry it out: the setting
-    /// waits, and the row asks for the set up instead.
+    /// waits, and the card asks for the set up instead.
     @State private var lidAsked = false
+    @State private var working = false
+    @State private var installError: String?
+
+    private var general: GeneralSettings { settings.settings.general }
+    private var monitors: MonitorControls { powerTools?.monitors ?? ToolSamples.monitors }
+    private var cables: USBCables { powerTools?.cables ?? ToolSamples.cables }
+    private var disks: DiskEjector { powerTools?.disks ?? ToolSamples.disks }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Design.Space.m) {
-            keepAwake
-            // Fan control writes Apple silicon's format only (see the helper), so an
-            // Intel Mac is not offered a lever that cannot work.
-            if Self.fanControlSupported {
-                Rectangle()
-                    .fill(Design.Palette.separator)
-                    .frame(height: Design.Space.hairline)
-                fans
-            } else if helperInstalled {
-                // With no fan tool to carry it, the way out of the helper sits here.
-                if let installError { WarningLine(text: installError) }
-                helperAction(outdated: false)
-            }
-            efficiencyCores
-            // Process taps need macOS 14.4: before it the tool is not offered.
-            if AppVolumeController.isSupported {
-                Rectangle()
-                    .fill(Design.Palette.separator)
-                    .frame(height: Design.Space.hairline)
-                SoundTool(settings: settings, sound: powerTools?.sound,
-                          sample: powerTools == nil ? SoundTool.renderSample : nil,
-                          live: live)
+        let chosen = settings.settings.panel.visibleTools
+        VStack(alignment: .leading, spacing: Design.Space.s) {
+            if isArranging.wrappedValue || chosen.isEmpty {
+                ToolArranger(settings: settings, done: chosen.isEmpty ? nil : { arrange(false) })
+                    .transition(Self.arrival)
+            } else {
+                ForEach(Self.rows(chosen.filter(hasSomethingToActOn)), id: \.self) { row in
+                    HStack(alignment: .top, spacing: Design.Space.s) {
+                        ForEach(row) { tool in
+                            card(tool).contextMenu { menu(tool) }
+                        }
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                    .transition(Self.arrival)
+                }
+                CustomizeButton { arrange(true) }
             }
         }
-        .padding(.horizontal, Design.Space.l)
-        .padding(.vertical, Design.Space.m)
+        .padding(.horizontal, Design.Space.s)
         .frame(maxWidth: .infinity, alignment: .leading)
-        // The fan readings are live only while someone is looking at them: the loop
-        // ends when the panel closes and starts again when it opens.
+        // Each is followed only while its card can be on screen, and ends with the panel.
         .task(id: live) {
             guard live else { return }
-            // Once per opening, so the count below does not include what has exited.
-            processActions?.efficiency?.prune()
             // The lid switch needs to know about the helper on an Intel Mac too.
             powerTools?.checkFanHelper()
-            guard Self.fanControlSupported else { return }
-            await powerTools?.watchFans()
+            powerTools?.microphone.look()
+        }
+        .task(id: follows(.fans)) {
+            if follows(.fans) { await powerTools?.watchFans() }
+        }
+        .task(id: follows(.monitors)) {
+            if follows(.monitors), monitors.isSupported { await powerTools?.monitors.watch() }
+        }
+        .task(id: follows(.cable)) {
+            if follows(.cable) { await powerTools?.cables.watch() }
+        }
+        .task(id: follows(.disks)) {
+            if follows(.disks) { await powerTools?.disks.watch() }
         }
     }
 
-    // MARK: Efficiency cores
+    // MARK: Which, and in what order
 
-    /// The other end of a row's "Move to Efficiency Cores": how many processes are
-    /// there, and one way back for all of them. Absent until something was moved.
-    @ViewBuilder
-    private var efficiencyCores: some View {
-        if let efficiency = processActions?.efficiency, !efficiency.entries.isEmpty {
-            let count = efficiency.entries.count
-            Rectangle()
-                .fill(Design.Palette.separator)
-                .frame(height: Design.Space.hairline)
-            HStack(alignment: .firstTextBaseline, spacing: Design.Space.s) {
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(localizing: ProcessActionCopy.markerTitle())
-                        .font(Design.Text.label)
-                        .foregroundStyle(Design.Palette.secondaryText)
-                    Text(count == 1 ? String(localized: "1 process") : String(localized: "\(count) processes"))
-                        .font(.system(size: 15, weight: .semibold).monospacedDigit())
-                        .foregroundStyle(Design.Palette.primaryText)
-                }
-                Spacer(minLength: 0)
-                Button("Restore All") { efficiency.restoreAll() }
-                    .controlSize(.small)
-                    .help("Puts every process back at its normal priority. μStats also does this when it quits.")
+    /// A tool as wide as half the panel. Two in a row share it.
+    static func isCompact(_ tool: PanelTool) -> Bool { tool == .microphone || tool == .keyboardLock }
+
+    static func rows(_ tools: [PanelTool]) -> [[PanelTool]] {
+        var rows: [[PanelTool]] = []
+        for tool in tools {
+            if isCompact(tool), let last = rows.last, last.count == 1, isCompact(last[0]) {
+                rows[rows.count - 1].append(tool)
+            } else {
+                rows.append([tool])
             }
-            .accessibilityElement(children: .contain)
+        }
+        return rows
+    }
+
+    private func hasSomethingToActOn(_ tool: PanelTool) -> Bool {
+        switch tool {
+        case .monitors: !monitors.monitors.isEmpty
+        case .cable: cables.connections?.isEmpty == false
+        case .disks: !disks.entries.isEmpty
+        default: true
+        }
+    }
+
+    private func follows(_ tool: PanelTool) -> Bool {
+        live && settings.settings.panel.visibleTools.contains(tool)
+    }
+
+    private static let arrival = AnyTransition.asymmetric(
+        insertion: .opacity.combined(with: .scale(scale: 0.98, anchor: .top)), removal: .identity)
+
+    private func arrange(_ on: Bool) {
+        Haptics.tap()
+        withAnimation(Design.Motion.respectingAccessibility(Design.Motion.selection)) { isArranging.wrappedValue = on }
+    }
+
+    /// The same choices where the tool is, for who looks there first.
+    @ViewBuilder
+    private func menu(_ tool: PanelTool) -> some View {
+        Button("Hide \(String(localized: String.LocalizationValue(tool.label)))") {
+            Haptics.tap()
+            withAnimation(Design.Motion.respectingAccessibility(Design.Motion.selection)) {
+                settings.update { _ = $0.panel.hiddenTools.insert(tool) }
+            }
+        }
+        Button("Customize Tools…") { arrange(true) }
+    }
+
+    @ViewBuilder
+    private func card(_ tool: PanelTool) -> some View {
+        ToolCard {
+            switch tool {
+            case .keepAwake: keepAwake
+            case .fans: fans
+            case .monitors:
+                ForEach(monitors.monitors) { MonitorTool(controls: monitors, monitor: $0) }
+            case .sound:
+                SoundTool(settings: settings, sound: powerTools?.sound,
+                          sample: powerTools == nil ? SoundTool.renderSample : nil, live: live)
+            case .microphone: MicrophoneTool(settings: settings, microphone: powerTools?.microphone)
+            case .keyboardLock: KeyboardLockTool()
+            case .disks: DiskTool(ejector: disks)
+            case .cable: CableTool(connections: cables.connections ?? [])
+            }
         }
     }
 
@@ -127,195 +153,168 @@ struct PanelTools: View {
 
     /// Redrawn once a second only while a timed session runs, so the lever walks back
     /// as the time goes; Off and Always draw once and stay.
-    @ViewBuilder
     private var keepAwake: some View {
-        let general = settings.settings.general
         // One TimelineView in every state, its period long when nothing counts down:
         // two branches would rebuild the lever, and lose the drag, the moment a
         // preview starts.
         let counting = live && general.keepAwake && general.keepAwakeUntil != nil && awakePreview == nil
-        TimelineView(.periodic(from: .now, by: counting ? 1 : 3600)) { context in
+        return TimelineView(.periodic(from: .now, by: counting ? 1 : 3600)) { context in
             keepAwakeTool(now: context.date)
         }
     }
 
     private func keepAwakeTool(now: Date) -> some View {
-        let general = settings.settings.general
         // While the lever is held, the clock time the session would run to: people
         // pick "until six" as often as "for three hours".
         let end = awakePreview.map { KeepAwakeScale.end(ofStop: $0, from: Date()) }
             ?? (general.keepAwake ? general.keepAwakeUntil : nil)
-        return VStack(alignment: .leading, spacing: Design.Space.s) {
-            ToolReadout(title: "Keep the Mac awake",
-                        value: awakePreview.map(KeepAwakeScale.name) ?? KeepAwakeScale.status(general, now: now),
-                        lit: general.keepAwake || awakePreview != nil) {
+        return VStack(alignment: .leading, spacing: Design.Space.m) {
+            ToolHeader(symbol: PanelTool.keepAwake.symbolName, title: PanelTool.keepAwake.label,
+                       value: awakePreview.map(KeepAwakeScale.name) ?? KeepAwakeScale.status(general, now: now),
+                       lit: awakePreview.map { $0 > 0 } ?? general.keepAwake,
+                       help: general.keepAwake ? "Let the Mac sleep" : "Keep awake until you turn it off",
+                       action: { KeepAwakeScale.apply(general.keepAwake ? 0 : KeepAwakeScale.count - 1, to: settings) }) {
                 if let end {
                     Text("until \(end.formatted(date: .omitted, time: .shortened))")
                         .font(Design.Text.label.monospacedDigit())
                         .foregroundStyle(Design.Palette.secondaryText)
+                        .fixedSize()
                 }
             }
-            // No sentence under the scale: the reading above already says Off, a
-            // time left or Always, and the same thing twice is what made it tall.
             StopSlider(count: KeepAwakeScale.count,
                        position: KeepAwakeScale.position(general, now: now),
-                       label: "Keep the Mac awake",
+                       label: PanelTool.keepAwake.label,
                        marks: KeepAwakeScale.marks,
                        pocket: .trailing,
+                       decides: general.keepAwakeWhile == nil,
                        valueText: KeepAwakeScale.name,
                        onPreview: { awakePreview = $0 },
                        onCommit: { KeepAwakeScale.apply($0, to: settings) })
-            lidClosed(general)
+            HStack(spacing: Design.Space.s) {
+                AwaitedAppMenu(settings: settings)
+                lidChip
+            }
+            lidNotes
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .contain)
     }
 
     // MARK: Lid closed
 
+    private var lidNeedsHelper: Bool { powerTools?.lidClosedNeedsHelper ?? false }
+    private var lidIsOn: Bool { general.keepAwakeLidClosed || (lidNeedsHelper && lidAsked) }
+
     /// Part of keeping awake, not a tool of its own: it does nothing without a
     /// session above it. A closed lid is forced sleep, which only root can hold off,
-    /// so a Mac without the helper is asked for the set up when the switch goes on.
-    private func lidClosed(_ general: GeneralSettings) -> some View {
-        let needsHelper = powerTools?.lidClosedNeedsHelper ?? false
-        let asking = needsHelper && (lidAsked || general.keepAwakeLidClosed)
-        let isOn = Binding<Bool>(
-            get: { general.keepAwakeLidClosed || (needsHelper && lidAsked) },
-            set: { wanted in
-                if wanted, needsHelper {
-                    lidAsked = true
-                } else {
-                    lidAsked = false
-                    settings.update { $0.general.keepAwakeLidClosed = wanted }
-                }
-            })
-        let note = String(localized: "The Mac keeps running shut, even in a bag. It stops on its own at \(PowerTools.lidClosedBatteryFloor)% battery or when the Mac gets hot.")
-        return VStack(alignment: .leading, spacing: Design.Space.xs) {
-            HStack(alignment: .center, spacing: Design.Space.m) {
-                Text("Also with the lid closed")
-                    .font(Design.Text.rowTitle)
-                    .foregroundStyle(Design.Palette.primaryText)
-                Spacer(minLength: Design.Space.m)
-                Toggle("Keep awake with the lid closed", isOn: isOn)
-                    .toggleStyle(.switch)
-                    .controlSize(.mini)
-                    .labelsHidden()
+    /// so a Mac without the helper is asked for the set up when the chip goes on.
+    private var lidChip: some View {
+        Button {
+            Haptics.tap()
+            let wanted = !lidIsOn
+            lidAsked = wanted && lidNeedsHelper
+            if !lidAsked { settings.update { $0.general.keepAwakeLidClosed = wanted } }
+        } label: {
+            ToolChip(isOn: lidIsOn) {
+                Image(systemName: "laptopcomputer")
+                Text("With the lid closed")
             }
-            // The warning is read when it applies, with the switch on; off, it waits
-            // behind the pointer instead of taking two lines of the panel.
-            .help(note)
-            if isOn.wrappedValue { ToolNote(note) }
-            if asking {
-                ToolNote(String(localized: "A closed lid forces sleep, and only root can hold that off. This needs a small helper, installed once. macOS asks for your password."))
-                if let installError, !Self.fanControlSupported { WarningLine(text: installError) }
-                helperAction(outdated: powerTools?.fanHelperOutdated ?? false)
-                    .padding(.top, Design.Space.xxs)
-            }
-            if let notice = powerTools?.lidClosedNotice { WarningLine(text: notice) }
         }
+        .buttonStyle(PressableButtonStyle())
+        .help(Self.lidNote)
+        .accessibilityAddTraits(lidIsOn ? [.isToggle, .isSelected] : .isToggle)
+    }
+
+    private static var lidNote: String {
+        String(localized: "Runs even shut in a bag. Stops at \(PowerTools.lidClosedBatteryFloor)% battery or if the Mac gets hot.")
+    }
+
+    @ViewBuilder
+    private var lidNotes: some View {
+        if lidIsOn { ToolNote(Self.lidNote) }
+        if lidIsOn, lidNeedsHelper {
+            ToolNote(String(localized: "This needs a helper. You install it once, with your password."))
+            if let installError, !PanelTool.fans.isAvailable { WarningLine(text: installError) }
+            helperAction(outdated: powerTools?.fanHelperOutdated ?? false)
+        }
+        if let notice = powerTools?.lidClosedNotice { WarningLine(text: notice) }
     }
 
     // MARK: Fans
 
     @ViewBuilder
     private var fans: some View {
-        if let sampleFans {
-            fanTool(status: sampleFans, busy: false, error: nil, ready: true, outdated: false)
-        } else if let tools = powerTools, tools.fanHelperInstalled {
-            fanTool(status: tools.fanStatus, busy: tools.fanBusy, error: tools.fanError,
-                    ready: !tools.fanHelperOutdated, outdated: tools.fanHelperOutdated)
-        } else {
-            fanTool(status: nil, busy: false, error: nil, ready: false, outdated: false)
-        }
-    }
-
-    private func fanTool(status: FanStatus?, busy: Bool, error: String?,
-                         ready: Bool, outdated: Bool) -> some View {
-        let share = sampleFans?.percent ?? settings.settings.general.fanPercent
+        let status = sampleFans ?? powerTools?.fanStatus
+        let outdated = powerTools?.fanHelperOutdated ?? false
+        let ready = sampleFans != nil || (powerTools?.fanHelperInstalled == true && !outdated)
+        let busy = powerTools?.fanBusy ?? false
+        let share = sampleFans?.percent ?? general.fanPercent
         let shown = fanPreview.map(FanScale.share) ?? share
-        return VStack(alignment: .leading, spacing: Design.Space.s) {
-            if ready {
-                ToolReadout(title: "Fans",
-                            value: FanScale.words(shown),
-                            detail: FanScale.speed(shown, status: status),
-                            lit: shown > 0) {
-                    // What the hardware says, per fan: the lever is the intention,
-                    // these lines are the truth. The mode is the SMC's own byte.
-                    if let status, !status.fans.isEmpty {
-                        Grid(alignment: .leadingFirstTextBaseline,
-                             horizontalSpacing: Design.Space.m, verticalSpacing: Design.Space.xxs) {
-                            ForEach(status.fans) { fan in
-                                GridRow {
-                                    Text("Fan \(fan.index + 1)")
-                                        .foregroundStyle(Design.Palette.secondaryText)
-                                    Text(fan.rpm >= 0 ? "\(fan.rpm.formatted()) rpm" : "–")
-                                        .font(Design.Text.caption.monospacedDigit())
-                                        .foregroundStyle(Design.Palette.primaryText)
-                                        .contentTransition(.numericText())
-                                        .gridColumnAlignment(.trailing)
-                                    Text(fanModeLabel(fan.mode))
-                                        .foregroundStyle(Design.Palette.tertiaryText)
-                                }
-                            }
-                        }
-                        .font(Design.Text.caption)
-                    }
-                }
-                StopSlider(count: FanScale.count,
-                           position: FanScale.position(share),
-                           label: "Fan speed",
-                           marks: FanScale.marks,
-                           pocket: .leading,
-                           valueText: { FanScale.name(FanScale.share($0), status: status) },
-                           onPreview: { fanPreview = $0 },
-                           onCommit: { stop in settings.update { $0.general.fanPercent = FanScale.share(stop) } })
-                    .disabled(busy)
-                if let caption = fanCaption(share: share, busy: busy, ready: ready, outdated: outdated) {
-                    ToolNote(caption)
-                }
-            } else {
-                // No lever until there is a helper to carry it out: a greyed one would
-                // only repeat what the sentence already says.
-                VStack(alignment: .leading, spacing: Design.Space.xs) {
-                    Text("Fans")
-                        .font(Design.Text.label)
+        if ready {
+            ToolHeader(symbol: PanelTool.fans.symbolName, title: PanelTool.fans.label,
+                       value: FanScale.words(shown),
+                       // The speed a share asks for, while it is being chosen.
+                       detail: fanPreview == nil ? nil : FanScale.speed(shown, status: status),
+                       lit: shown > 0,
+                       help: share > 0 ? "Back to Auto" : String(localized: "Fans at \(lastFanShare)%"),
+                       action: { setFans(share > 0 ? 0 : lastFanShare) }) {
+                // What the hardware says: the lever is the intention, this is the truth.
+                if let speeds = Self.speeds(status) {
+                    Text(verbatim: speeds)
+                        .font(Design.Text.label.monospacedDigit())
                         .foregroundStyle(Design.Palette.secondaryText)
-                    if let caption = fanCaption(share: share, busy: busy, ready: ready, outdated: outdated) {
-                        ToolNote(caption)
-                    }
+                        .contentTransition(.numericText())
+                        .fixedSize()
+                        .help("The fans' speed now")
                 }
             }
-            if let error { WarningLine(text: error) }
-            if let installError { WarningLine(text: installError) }
-            helperAction(outdated: outdated)
+            .disabled(busy)
+            StopSlider(count: FanScale.count,
+                       position: FanScale.position(share),
+                       label: "Fan speed",
+                       marks: FanScale.marks,
+                       pocket: .leading,
+                       valueText: { FanScale.name(FanScale.share($0), status: status) },
+                       onPreview: { fanPreview = $0 },
+                       onCommit: { setFans(FanScale.share($0)) })
+                .disabled(busy)
+            if busy {
+                ToolNote(String(localized: "Taking over from macOS. Up to 10 seconds."))
+            } else if share > 0 {
+                ToolNote(String(localized: "Back to Auto when you quit μStats, or if the Mac gets hot."))
+            }
+        } else {
+            // No lever until there is a helper to carry it out.
+            ToolHeader(symbol: PanelTool.fans.symbolName, title: PanelTool.fans.label,
+                       value: outdated ? String(localized: "Helper out of date") : String(localized: "Needs a helper"),
+                       lit: false) { helperAction(outdated: outdated) }
+            if !outdated { ToolNote(String(localized: "You install it once, with your password.")) }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .contain)
+        if let error = powerTools?.fanError { WarningLine(text: error) }
+        if let installError { WarningLine(text: installError) }
+    }
+
+    private func setFans(_ share: Int) {
+        if share > 0 { lastFanShare = share }
+        settings.update { $0.general.fanPercent = share }
+    }
+
+    /// "2,604 · 2,742 rpm": what each fan does now.
+    static func speeds(_ status: FanStatus?) -> String? {
+        let speeds = (status?.fans ?? []).filter { $0.rpm >= 0 }.map { $0.rpm.formatted() }
+        return speeds.isEmpty ? nil : speeds.joined(separator: " · ") + " rpm"
     }
 
     // MARK: Helper
 
-    private var helperInstalled: Bool { powerTools?.fanHelperInstalled ?? (sampleFans != nil) }
-
-    /// Set Up when there is no helper, Update when it is the 0.2.4 one, and the small
-    /// exit door when it is current: a decision you cannot take back is not one.
-    /// Every one of them asks for the password, because the files are root's.
+    /// Set Up when there is no helper, Update when it is an older one. The way out of it
+    /// is in Settings > Tools.
     @ViewBuilder
     private func helperAction(outdated: Bool) -> some View {
         if working {
             ProgressView().controlSize(.small)
-        } else if !helperInstalled || outdated {
-            Button(outdated ? "Update Helper…" : "Set Up…") { install() }
-                .controlSize(.small)
-                .disabled(powerTools == nil)
-                .help("The helper sets a fan speed from 1 to 100%, holds sleep off with the lid closed, and reports status. Nothing else.")
         } else {
-            Button("Remove Helper…") { uninstall() }
-                .buttonStyle(.plain)
-                .font(Design.Text.caption)
-                .foregroundStyle(Design.Palette.accent)
+            SmallButton(outdated ? "Update…" : "Set Up…", action: install)
                 .disabled(powerTools == nil)
-                .help("Unloads the helper and deletes it. macOS asks for your password.")
         }
     }
 
@@ -327,105 +326,431 @@ struct PanelTools: View {
             working = false
             installError = outcome.failure(String(localized: "The helper was not installed."))
             guard case .installed = outcome else { return }
+            Haptics.success()
             tools.refreshFanStatus()
-            // The switch that asked for the helper gets what it asked for.
+            // The chip that asked for the helper gets what it asked for.
             if lidAsked {
                 lidAsked = false
                 settings.update { $0.general.keepAwakeLidClosed = true }
             }
         }
     }
+}
 
-    private func uninstall() {
-        guard let tools = powerTools else { return }
-        working = true
-        installError = nil
-        tools.uninstallFanHelper { outcome in
-            working = false
-            installError = outcome.failure(String(localized: "The helper was not removed."))
+// MARK: - Choosing the tools
+
+private struct CustomizeButton: View {
+    let action: () -> Void
+    @State private var isHovering = false
+
+    var body: some View {
+        Button(action: action) {
+            Label("Customize", systemImage: "square.grid.2x2")
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(isHovering ? Design.Palette.primaryText : Design.Palette.secondaryText)
+                .padding(.horizontal, Design.Space.l)
+                .frame(height: 24)
+                .background(Capsule().fill(isHovering ? Design.Palette.track : .clear))
+                .contentShape(Capsule())
         }
+        .buttonStyle(PressableButtonStyle())
+        .onHover { isHovering = $0 }
+        .frame(maxWidth: .infinity)
+        .help("Choose the tools and their order")
     }
+}
 
-    /// A sentence only when it says something the reading does not: Auto at rest
-    /// needs none.
-    private func fanCaption(share: Int, busy: Bool, ready: Bool, outdated: Bool) -> String? {
-        if outdated { return String(localized: "This helper is from an older μStats. Update it to use the slider.") }
-        if !ready { return String(localized: "Needs a small helper, installed once. Only root can set fan speed, so macOS asks for your password.") }
-        if busy { return String(localized: "Taking the fans from the system. This can take up to 10 seconds.") }
-        if share > 0 { return String(localized: "Back to Auto when you quit μStats, or if the Mac gets hot.") }
-        return nil
-    }
+/// The tools to choose from, in the panel.
+private struct ToolArranger: View {
+    let settings: SettingsStore
+    /// Nil while no tool is shown: there is nothing to go back to.
+    let done: (() -> Void)?
 
-    private func fanModeLabel(_ mode: Int) -> String {
-        switch mode {
-        case 1: return String(localized: "Manual")
-        case 0, 3: return String(localized: "Automatic")
-        default: return ""
+    var body: some View {
+        ToolCard {
+            HStack {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Your tools").font(.system(size: 13, weight: .semibold))
+                    ToolNote(String(localized: "Click to show or hide. Drag to reorder."))
+                }
+                Spacer(minLength: Design.Space.m)
+                if let done { SmallButton("Done", action: done) }
+            }
+            ToolArrangeList(settings: settings)
+                .padding(.horizontal, -Design.Space.m)
         }
     }
 }
 
-/// The top of a tool: its name small, as a faceplate's legend is, and under it what
-/// the tool is doing now, large. To the right, on the reading's baseline, whatever
-/// the tool knows that the reading does not say.
-struct ToolReadout<Aside: View>: View {
-    let title: String
-    let value: String
-    var detail: String?
-    /// The tool is doing something: its reading is ink, not grey.
-    let lit: Bool
-    @ViewBuilder var aside: Aside
+/// The same list in the panel and in Settings.
+struct ToolArrangeList: View {
+    let settings: SettingsStore
+    var rowHeight: CGFloat = 32
+    var font: Font = Design.Text.rowTitle
 
     var body: some View {
-        HStack(alignment: .lastTextBaseline, spacing: Design.Space.m) {
-            VStack(alignment: .leading, spacing: 0) {
-                Text(localizing: title)
-                    .font(Design.Text.label)
-                    .foregroundStyle(Design.Palette.secondaryText)
-                HStack(alignment: .firstTextBaseline, spacing: Design.Space.s) {
-                    Text(verbatim: value)
-                        .font(.system(size: 15, weight: .semibold).monospacedDigit())
-                        .foregroundStyle(lit ? Design.Palette.primaryText : Design.Palette.secondaryText)
-                        .contentTransition(.numericText())
-                    if let detail {
-                        Text(verbatim: detail)
-                            .font(Design.Text.label.monospacedDigit())
-                            .foregroundStyle(Design.Palette.secondaryText)
-                            .contentTransition(.numericText())
+        let panel = settings.settings.panel
+        ArrangeList(items: panel.orderedTools, rowHeight: rowHeight, font: font,
+                    entry: { tool in
+                        .init(title: tool.label, symbol: tool.symbolName, note: tool.condition,
+                              isOn: !panel.hiddenTools.contains(tool))
+                    },
+                    toggle: { tool in
+                        settings.update {
+                            if $0.panel.hiddenTools.remove(tool) == nil { $0.panel.hiddenTools.insert(tool) }
+                        }
+                    },
+                    reorder: { order in settings.update { $0.panel.toolOrder = order } })
+    }
+}
+
+// MARK: - Monitor
+
+/// The brightness and the volume of one external monitor.
+struct MonitorTool: View {
+    let controls: MonitorControls
+    let monitor: MonitorControls.Monitor
+
+    static let stops = 21
+    static func percent(_ stop: Int) -> Int { min(max(stop, 0), stops - 1) * 5 }
+    static func position(_ percent: Int) -> Double { Double(percent) / 5 }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Design.Space.m) {
+            ToolHeader(symbol: PanelTool.monitors.symbolName, title: PanelTool.monitors.label,
+                       value: monitor.name, lit: false)
+            if let brightness = monitor.brightness {
+                VStack(spacing: Design.Space.xs) {
+                    lever(.brightness, brightness, label: "Brightness") { Image(systemName: "sun.max.fill") }
+                    if let volume = monitor.volume {
+                        lever(.volume, volume, label: "Volume") {
+                            Button {
+                                Haptics.tap()
+                                controls.toggleSound(of: monitor.id)
+                            } label: {
+                                Image(systemName: volume > 0 ? "speaker.wave.2.fill" : "speaker.slash.fill")
+                                    .contentTransition(.symbolEffect(.replace))
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(PressableButtonStyle())
+                            .help(volume > 0 ? "Mute" : "Unmute")
+                            .accessibilityLabel(volume > 0 ? "Mute" : "Unmute")
+                        }
                     }
                 }
-                .lineLimit(1)
+                if controls.failed == monitor.id {
+                    WarningLine(text: String(localized: "\(monitor.name) did not take the change."))
+                }
+            } else {
+                ToolNote(String(localized: "No answer. Turn on DDC/CI in the monitor's menu. Some docks and adapters block it."))
             }
-            Spacer(minLength: 0)
-            aside
+        }
+        .accessibilityElement(children: .contain)
+    }
+
+    private func lever(_ control: MonitorControls.Control, _ value: Int, label: String,
+                       @ViewBuilder icon: () -> some View) -> some View {
+        HStack(alignment: .top, spacing: Design.Space.m) {
+            icon()
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(Design.Palette.secondaryText)
+                // As wide as the badge above, and centred on the lever's cap.
+                .frame(width: ToolBadge.side, height: 14)
+            StopSlider(count: Self.stops,
+                       position: Self.position(value),
+                       label: label,
+                       pocket: .none,
+                       tickEvery: 5,
+                       valueText: { "\(Self.percent($0))%" },
+                       // The monitor follows the lever: these are chosen by eye and ear.
+                       onPreview: { stop in
+                           if let stop { controls.set(control, to: Self.percent(stop), for: monitor.id) }
+                       },
+                       onCommit: { controls.set(control, to: Self.percent($0), for: monitor.id) })
+            Text(verbatim: "\(value)%")
+                .font(Design.Text.value)
+                .foregroundStyle(Design.Palette.primaryText)
+                .frame(width: 34, height: 14, alignment: .trailing)
         }
     }
 }
 
-/// The sentence under a control.
-struct ToolNote: View {
-    let text: String
-    init(_ text: String) { self.text = text }
+// MARK: - Microphone
+
+struct MicrophoneTool: View {
+    let settings: SettingsStore
+    var microphone: MicrophoneMute?
 
     var body: some View {
-        Text(verbatim: text)
-            .font(Design.Text.caption)
-            .foregroundStyle(Design.Palette.secondaryText)
-            .fixedSize(horizontal: false, vertical: true)
+        let isMuted = settings.settings.general.microphoneMuted
+        ToolHeader(symbol: isMuted ? "mic.slash.fill" : PanelTool.microphone.symbolName,
+                   title: PanelTool.microphone.label,
+                   value: isMuted ? String(localized: "Muted") : String(localized: "On"),
+                   lit: isMuted,
+                   help: isMuted ? "Unmute every microphone" : "Mute every microphone, for every app",
+                   action: { settings.update { $0.general.microphoneMuted.toggle() } })
+        if let open = microphone?.open, !open.isEmpty {
+            WarningLine(text: String(localized: "Still on: \(open.joined(separator: ", "))"))
+        }
     }
 }
 
-/// A problem the user can act on, said once, with the sign that it is one.
-struct WarningLine: View {
-    let text: String
+// MARK: - Keyboard
+
+struct KeyboardLockTool: View {
+    var body: some View {
+        ToolHeader(symbol: PanelTool.keyboardLock.symbolName, title: "Keyboard",
+                   value: String(localized: "Lock to clean"), lit: false,
+                   help: "Blacks out the screen and ignores the keys while you wipe them",
+                   action: { KeyboardLock.shared.lock() })
+    }
+}
+
+// MARK: - Disks
+
+struct DiskTool: View {
+    let ejector: DiskEjector
+
+    @Environment(\.processActions) private var actions
 
     var body: some View {
-        Label {
-            Text(verbatim: text).fixedSize(horizontal: false, vertical: true)
-        } icon: {
-            Image(systemName: "exclamationmark.triangle.fill")
+        let entries = ejector.entries
+        let waiting = entries.filter { $0.phase != .ejected }
+        ToolHeader(symbol: PanelTool.disks.symbolName, title: PanelTool.disks.label,
+                   value: entries.count == 1 ? entries[0].disk.name : String(localized: "\(entries.count) disks"),
+                   lit: false) {
+            if waiting.count > 1 {
+                SmallButton("Eject All") { Task { await ejector.ejectAll() } }
+            } else if entries.count == 1 {
+                control(entries[0])
+            }
         }
-        .font(Design.Text.caption)
-        .foregroundStyle(Design.Palette.warning)
+        ForEach(entries) { entry in
+            if entries.count > 1 {
+                HStack(spacing: Design.Space.m) {
+                    Image(systemName: "externaldrive.fill")
+                        .font(.system(size: 12))
+                        .foregroundStyle(Design.Palette.secondaryText)
+                        .frame(width: ToolBadge.side)
+                        .accessibilityHidden(true)
+                    Text(verbatim: entry.disk.name)
+                        .font(Design.Text.rowTitle)
+                        .lineLimit(1)
+                    Spacer(minLength: 0)
+                    control(entry)
+                }
+            }
+            detail(entry)
+        }
+        .onChange(of: entries.filter { $0.phase == .ejected }.count) { before, now in
+            if now > before { Haptics.success() }
+        }
     }
+
+    @ViewBuilder
+    private func control(_ entry: DiskEjector.Entry) -> some View {
+        switch entry.phase {
+        case .ready: SmallButton("Eject") { eject(entry) }
+        case .held, .refused: SmallButton("Try Again") { eject(entry) }
+        case .ejecting: ProgressView().controlSize(.small).frame(height: 20)
+        case .ejected:
+            Label("Safe to unplug", systemImage: "checkmark.circle.fill")
+                .font(Design.Text.label)
+                .foregroundStyle(Color(nsColor: .systemGreen))
+        }
+    }
+
+    @ViewBuilder
+    private func detail(_ entry: DiskEjector.Entry) -> some View {
+        switch entry.phase {
+        case .held(let holders) where holders.allSatisfy(\.isSystem):
+            ToolNote(String(localized: "macOS is still using it (\(holders.map(\.name).joined(separator: ", "))). It ejects when macOS is done."))
+        case .held(let holders):
+            ToolNote(String(localized: "In use. It ejects when these quit:"))
+            ForEach(holders) { holder in
+                let subject = ProcessSubject(holder: holder)
+                HStack(spacing: Design.Space.m) {
+                    Image(nsImage: NSWorkspace.shared.icon(forFile: holder.isApp ? holder.id : holder.process.path ?? "/"))
+                        .resizable()
+                        .frame(width: 16, height: 16)
+                        .frame(width: ToolBadge.side)
+                        .accessibilityHidden(true)
+                    Text(verbatim: holder.host.map { "\(holder.name) (\($0))" } ?? holder.name)
+                        .font(Design.Text.rowTitle)
+                        .lineLimit(1)
+                    Spacer(minLength: 0)
+                    if let actions, subject.block == nil {
+                        SmallButton("Quit") { actions.quit(subject, in: Self.origin) }
+                    }
+                }
+                if let actions, let note = actions.note(for: subject, in: Self.origin) {
+                    PanelProcessNoteView(note: note, actions: actions)
+                }
+            }
+        case .refused(let words): WarningLine(text: words)
+        default: EmptyView()
+        }
+    }
+
+    private static let origin = "disks"
+
+    private func eject(_ entry: DiskEjector.Entry) { Task { await ejector.eject(entry.id) } }
+}
+
+// MARK: - Cable
+
+/// What each USB-C cable now in the Mac can carry. They all look the same from outside.
+struct CableTool: View {
+    let connections: [USBCConnection]
+
+    var body: some View {
+        ForEach(connections) { connection in
+            VStack(alignment: .leading, spacing: Design.Space.s) {
+                ToolHeader(symbol: PanelTool.cable.symbolName, title: PanelTool.cable.label,
+                           value: Self.capacity(connection.cable), lit: false) {
+                    if let name = Self.name(connection) {
+                        Text(verbatim: name)
+                            .font(Design.Text.label)
+                            .foregroundStyle(Design.Palette.secondaryText)
+                            .lineLimit(1)
+                    }
+                }
+                ToolNote(Self.meaning(connection))
+            }
+            .accessibilityElement(children: .combine)
+        }
+    }
+
+    static func name(_ connection: USBCConnection) -> String? {
+        connection.device ?? (connection.isCharger ? String(localized: "Charger") : nil)
+    }
+
+    static func capacity(_ cable: USBCable?) -> String {
+        guard let cable else { return String(localized: "Unknown") }
+        return ([rate(cable.megabits)] + (cable.watts.map { ["\($0) W"] } ?? [])).joined(separator: " · ")
+    }
+
+    /// What the numbers mean for the person holding the cable, and how fast USB runs over
+    /// it now when that is something else.
+    static func meaning(_ connection: USBCConnection) -> String {
+        let meaning = switch connection.cable?.megabits {
+        case nil: String(localized: "It has no chip. Most of these carry 480 Mbps and up to 60 W.")
+        case let speed? where speed >= 40_000: String(localized: "Good for everything, Thunderbolt too.")
+        case let speed? where speed >= 5_000: String(localized: "Good for disks, displays and charging.")
+        default: String(localized: "Good for charging. Slow for disks and displays.")
+        }
+        guard let now = connection.megabitsNow, now != connection.cable?.megabits else { return meaning }
+        return meaning + " " + String(localized: "USB now runs at \(rate(now)).")
+    }
+
+    static func rate(_ megabits: Int) -> String {
+        megabits < 1_000 ? "\(megabits) Mbps" : "\(megabits / 1_000) Gbps"
+    }
+}
+
+// MARK: - Until an app quits
+
+/// Chooses the app a keep-awake session waits for: the apps with a window, and whatever a
+/// row's menu has already chosen. The one in use is ticked, and choosing it again ends
+/// the session.
+struct AwaitedAppMenu: View {
+    let settings: SettingsStore
+    /// In a row that already has the words beside it, the chip names the app instead.
+    var namesApp = false
+
+    var body: some View {
+        let awaited = settings.settings.general.keepAwakeWhile
+        Menu {
+            ForEach(Self.choices(besides: awaited)) { choice in
+                Toggle(isOn: Binding(
+                    get: { choice.identity == awaited?.identity },
+                    set: { on in
+                        Haptics.tap()
+                        settings.update { $0.general.keepAwakeSession = on ? .whileRunning(choice) : .off }
+                    })) { Text(verbatim: choice.name) }
+            }
+        } label: {
+            ToolChip(isOn: awaited != nil) {
+                if !namesApp {
+                    Text("Until an app quits")
+                } else if let awaited {
+                    Text(verbatim: awaited.name)
+                } else {
+                    Text("Choose")
+                }
+                Image(systemName: "chevron.down").font(.system(size: 8, weight: .semibold))
+            }
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .accessibilityLabel("Until an app quits")
+    }
+
+    static func choices(besides awaited: AwaitedProcess?) -> [AwaitedProcess] {
+        var apps = NSWorkspace.shared.runningApplications.compactMap { app -> AwaitedProcess? in
+            guard app.activationPolicy == .regular, app.processIdentifier != getpid(), let name = app.localizedName,
+                  !ProcessGuard.sessionProcesses.contains(name),
+                  let identity = ProcessIdentity.current(of: app.processIdentifier) else { return nil }
+            return AwaitedProcess(name: name, identity: identity)
+        }
+        apps.sort { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        if let awaited, !apps.contains(where: { $0.identity == awaited.identity }) { apps.insert(awaited, at: 0) }
+        return apps
+    }
+}
+
+// MARK: - Renders
+
+/// What the tools show in a render, which has no monitor, no disk and no helper.
+@MainActor
+enum ToolSamples {
+    private static func asked(_ name: String) -> String? { ProcessInfo.processInfo.environment["MUSTATS_RENDER_\(name)"] }
+
+    /// `MUSTATS_RENDER_FANS=1`: two fans as the helper reports them at 40%.
+    static var fans: FanStatus? {
+        guard asked("FANS") != nil else { return nil }
+        return FanStatus(percent: 40, fans: [
+            .init(index: 0, rpm: 2604, mode: 1, minRPM: 1200, maxRPM: 4710),
+            .init(index: 1, rpm: 2742, mode: 1, minRPM: 1300, maxRPM: 4980),
+        ])
+    }
+
+    /// `MUSTATS_RENDER_MONITOR=70`: a monitor at 70%; `silent` for one that does not answer.
+    static let monitors: MonitorControls = {
+        let controls = MonitorControls()
+        if let sample = asked("MONITOR") {
+            controls.show([.init(id: 1, name: "LG ULTRAWIDE", brightness: Int(sample), volume: Int(sample).map { _ in 35 })])
+        }
+        return controls
+    }()
+
+    /// `MUSTATS_RENDER_CABLE=1`: a monitor on a good cable; `two` adds a charger on a plain
+    /// one.
+    static let cables: USBCables = {
+        let cables = USBCables()
+        if let sample = asked("CABLE") {
+            let monitor = USBCConnection(id: 1, device: "LG ULTRAWIDE", cable: .init(megabits: 5_000, watts: 100), megabitsNow: 480)
+            cables.show(sample == "two" ? [monitor, .init(id: 2, isCharger: true)] : [monitor])
+        }
+        return cables
+    }()
+
+    /// `MUSTATS_RENDER_DISK=ready`, `held`, `ejected`, or `two` for a hub with two disks.
+    static let disks: DiskEjector = {
+        let ejector = DiskEjector()
+        let nobody = ProcessFacts(identity: .init(pid: 2, startSeconds: 1, startMicroseconds: 0), uid: getuid(), name: "")
+        let holders = [DiskEjector.Holder(id: "/System/Applications/Preview.app", name: "Preview", process: nobody),
+                       .init(id: "/bin/zsh:2", name: "zsh", host: "Terminal", process: nobody)]
+        let disk = DiskEjector.Disk(id: "disk4", volumes: [.init(path: "/Volumes/Samsung T7")])
+        switch asked("DISK") {
+        case "ready"?: ejector.show([.init(disk: disk)])
+        case "held"?: ejector.show([.init(disk: disk, phase: .held(holders))])
+        case "ejected"?: ejector.show([.init(disk: disk, phase: .ejected)])
+        case "two"?: ejector.show([.init(disk: disk), .init(disk: .init(id: "disk6", volumes: [.init(path: "/Volumes/Backup")]))])
+        default: break
+        }
+        return ejector
+    }()
 }

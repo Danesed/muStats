@@ -12,7 +12,6 @@ struct AboutPane: View {
     @State private var transferResult: String?
     @State private var transferFailed = false
     @State private var isConfirmingFullReset = false
-    @State private var logoTaps = 0
 
     /// Live identity when the app is running; the render harness has no engine, so
     /// it shows the same fixture machine every other rendered surface shows.
@@ -24,28 +23,12 @@ struct AboutPane: View {
         MetricFormatter(settings: settings.settings.general)
     }
 
-    /// Seven clicks on the logo, and it grows one. Seven more and it is shaved.
-    private var wearsMoustache: Bool { (logoTaps / 7) % 2 == 1 }
-
-    private var moustache: some View {
-        MoustacheShape()
-            .frame(width: 24, height: 24 / Moustache.aspect)
-            .offset(y: 8)
-            .scaleEffect(wearsMoustache ? 1 : 0.2, anchor: .center)
-            .opacity(wearsMoustache ? 1 : 0)
-            .animation(Design.Motion.respectingAccessibility(.spring(duration: 0.35, bounce: 0)), value: wearsMoustache)
-            .accessibilityHidden(true)
-    }
-
     var body: some View {
         Form {
             Section {
                 HStack(spacing: Design.Space.xl) {
-                    LogoMark(size: 52)
-                        .overlay { moustache }
+                    MoustacheLogo(size: 52)
                         .foregroundStyle(Design.Palette.primaryText)
-                        .contentShape(Rectangle())
-                        .onTapGesture { logoTaps += 1 }
                     VStack(alignment: .leading, spacing: Design.Space.xxs) {
                         Text("μStats").font(.title2.weight(.medium))
                         Text(versionText).foregroundStyle(Design.Palette.secondaryText)
@@ -73,7 +56,7 @@ struct AboutPane: View {
                                            ? "Relaunches μStats into the new version"
                                            : "Opens the updater to install it")
                         Button("Skip This Version") { updater?.skipPending() }
-                            .help("Skip this version. A newer one will still be offered.")
+                            .help("You will still be offered the next one.")
                     } else {
                         Button("Check Now") { updater?.checkQuietly() }
                             .disabled(updater?.canCheck != true)
@@ -150,7 +133,7 @@ struct AboutPane: View {
                         }
                         Button("Cancel", role: .cancel) {}
                     } message: {
-                        Text("Your menu bar readouts, colours, notification rules and shortcuts all go back to their defaults.")
+                        Text("Readouts, colours, notifications, tools and shortcuts go back to their defaults.")
                     }
             } header: {
                 Text("Reset")
@@ -238,7 +221,11 @@ struct AboutPane: View {
     private func coreText(_ system: SystemInfoSnapshot) -> String {
         var text = "\(system.logicalCores)"
         if system.performanceCores > 0 || system.efficiencyCores > 0 {
-            text += " (\(system.performanceCores) performance, \(system.efficiencyCores) efficiency)"
+            let kinds: [(Int, CoreKind)] = [(system.performanceCores, .performance), (system.middleCores, .middle),
+                                            (system.efficiencyCores, .efficiency)]
+            text += " (" + kinds.compactMap { count, kind in
+                count > 0 ? kind.tier().map { "\(count) \($0.rawValue.lowercased())" } : nil
+            }.joined(separator: ", ") + ")"
         }
         if let gpu = system.gpuCoreCount {
             text += " · \(gpu) GPU"
@@ -275,7 +262,7 @@ struct AboutPane: View {
             transferResult = "Imported from \(url.lastPathComponent)."
         } catch {
             transferFailed = true
-            transferResult = "\(url.lastPathComponent) is not a settings file μStats can read. Your settings are unchanged."
+            transferResult = "\(url.lastPathComponent) is not a μStats settings file. Nothing changed."
         }
     }
 }

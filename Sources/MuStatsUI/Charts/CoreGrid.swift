@@ -141,11 +141,7 @@ public struct CoreGrid: View {
     }
 
     private static func clusterLabel(_ kind: CoreKind, count: Int) -> String {
-        switch kind {
-        case .efficiency: return "\(count) efficiency"
-        case .performance: return "\(count) performance"
-        case .unknown: return "\(count) cores"
-        }
+        "\(count) \(kind.tier()?.rawValue.lowercased() ?? "cores")"
     }
 
     /// A screen reader gets the shape as numbers: per-cluster averages plus the

@@ -47,11 +47,19 @@ struct PanelProcessRow<Row: View>: View {
         if let actions, subject.block == nil {
             Button("Quit \(subject.name)") { actions.quit(subject, in: origin) }
             Button("Force Quit \(subject.name)…") { actions.askForceQuit(subject, in: origin) }
+            if actions.canKeepAwake, !actions.isAwaited(subject) {
+                Button("Keep Awake Until \(subject.name) Quits") { actions.keepAwake(until: subject, in: origin) }
+            }
             if actions.efficiency != nil {
-                if demoted {
-                    Button(LocalizedStringKey(ProcessActionCopy.restoreTitle)) { actions.restore(subject, in: origin) }
+                if demoted || actions.isAlways(subject) {
+                    Button(LocalizedStringKey(ProcessActionCopy.restoreTitle())) { actions.restore(subject, in: origin) }
                 } else {
                     Button(LocalizedStringKey(ProcessActionCopy.demoteTitle())) { actions.demote(subject, in: origin) }
+                }
+                if actions.canBeAlways(subject), !actions.isAlways(subject) {
+                    Button(LocalizedStringKey(ProcessActionCopy.alwaysTitle())) {
+                        actions.demote(subject, in: origin, always: true)
+                    }
                 }
             }
         }
@@ -108,6 +116,13 @@ struct PanelProcessMenu: View {
         } else if let actions {
             quit(actions)
             if actions.efficiency != nil { priority(actions) }
+            if actions.canKeepAwake {
+                Toggle(isOn: Binding(
+                    get: { actions.isAwaited(subject) },
+                    set: { $0 ? actions.keepAwake(until: subject, in: origin) : actions.stopKeepingAwake() })) {
+                        Label("Keep Awake Until It Quits", systemImage: "cup.and.saucer")
+                    }
+            }
             Divider()
         }
         Button {
@@ -158,13 +173,17 @@ struct PanelProcessMenu: View {
         }
     }
 
+    /// One move, and the same move as a rule. The rule is a check mark: ticked, it is
+    /// the only line, and clearing it undoes everything.
     @ViewBuilder
     private func priority(_ actions: PanelProcessActions) -> some View {
-        if actions.isDemoted(subject) {
+        if actions.isAlways(subject) {
+            EmptyView()
+        } else if actions.isDemoted(subject) {
             Button {
                 actions.restore(subject, in: origin)
             } label: {
-                Label(LocalizedStringKey(ProcessActionCopy.restoreTitle), systemImage: "arrow.uturn.backward.circle")
+                Label(LocalizedStringKey(ProcessActionCopy.restoreTitle()), systemImage: "arrow.uturn.backward.circle")
             }
         } else {
             Button {
@@ -172,6 +191,73 @@ struct PanelProcessMenu: View {
             } label: {
                 Label(LocalizedStringKey(ProcessActionCopy.demoteTitle()), systemImage: "leaf")
             }
+        }
+        if actions.canBeAlways(subject) {
+            Toggle(isOn: Binding(
+                get: { actions.isAlways(subject) },
+                set: { on in
+                    if on {
+                        actions.demote(subject, in: origin, always: true)
+                    } else {
+                        actions.restore(subject, in: origin)
+                    }
+                })) {
+                    Label(LocalizedStringKey(ProcessActionCopy.alwaysTitle()), systemImage: "pin")
+                }
+        }
+        let others = actions.others(than: subject)
+        if !others.isEmpty {
+            Menu {
+                ForEach(others) { app in
+                    // Ticked, as the rule above is: clearing it puts the app back.
+                    Toggle(isOn: Binding(get: { true }, set: { if !$0 { actions.restore(app) } })) {
+                        Text(verbatim: app.name)
+                    }
+                }
+            } label: {
+                Label(LocalizedStringKey(ProcessActionCopy.othersTitle()), systemImage: "square.stack.3d.down.right")
+            }
+        }
+    }
+}
+
+/// "P" or "E" beside an app's name ("S" on an M5): the kind of core it has been running
+/// on over the last few seconds. Measured by the kernel, not guessed from its priority, so it also
+/// shows whether a move to the efficiency cores took.
+struct PanelCoreBadge: View {
+    let cores: CoreUse
+
+    private var isPerformance: Bool { cores.kind == .performance }
+
+    var body: some View {
+        Text(verbatim: cores.kind.tier()?.letter ?? "")
+            .font(.system(size: 8, weight: .semibold, design: .rounded))
+            .foregroundStyle(isPerformance ? Design.Palette.primaryText : Design.Palette.secondaryText)
+            .frame(width: 12, height: 12)
+            .background {
+                // Filled for the fast cores, an outline for the frugal ones: the two
+                // can be told apart before the letter is read.
+                let shape = RoundedRectangle(cornerRadius: 3, style: .continuous)
+                if isPerformance {
+                    shape.fill(Design.Palette.primaryText.opacity(0.14))
+                } else {
+                    shape.strokeBorder(Design.Palette.tertiaryText, lineWidth: 0.75)
+                }
+            }
+            .help(Self.explanation(cores))
+            .accessibilityLabel(Self.explanation(cores))
+    }
+
+    static func explanation(_ cores: CoreUse) -> String {
+        let fast = Int((cores.performanceShare * 100).rounded())
+        let share = cores.kind == .performance ? fast : 100 - fast
+        switch cores.kind.tier() ?? .performance {
+        case .superior:
+            return String(localized: "On the super cores for \(share)% of its time")
+        case .performance:
+            return String(localized: "On the performance cores for \(share)% of its time")
+        case .efficiency:
+            return String(localized: "On the efficiency cores for \(share)% of its time")
         }
     }
 }
@@ -217,7 +303,7 @@ struct PanelProcessNoteView: View {
         case .stillRunning:
             line(String(localized: "\(name) is still running."))
             Spacer(minLength: Design.Space.xs)
-            NoteButton("Force Quit…") { actions.askForceQuit(note.subject, in: note.origin) }
+            SmallButton("Force Quit…") { actions.askForceQuit(note.subject, in: note.origin) }
             dismiss
         case .confirmForce:
             VStack(alignment: .leading, spacing: 1) {
@@ -225,9 +311,9 @@ struct PanelProcessNoteView: View {
                 line(String(localized: "Unsaved changes will be lost."))
             }
             Spacer(minLength: Design.Space.xs)
-            NoteButton("Cancel") { actions.dismiss(note) }
+            SmallButton("Cancel") { actions.dismiss(note) }
             // The system's own red, and only here: the one press that cannot be undone.
-            NoteButton("Force Quit", tint: Color(nsColor: .systemRed)) { actions.confirmForceQuit(note) }
+            SmallButton("Force Quit", tint: Color(nsColor: .systemRed)) { actions.confirmForceQuit(note) }
         case .problem(let text):
             Image(systemName: "exclamationmark.triangle.fill")
                 .font(Design.Text.caption)
@@ -239,8 +325,8 @@ struct PanelProcessNoteView: View {
         case .caution(let text):
             line(text)
             Spacer(minLength: Design.Space.xs)
-            NoteButton(EfficiencyCores.isAppleSilicon ? "Move Anyway" : "Lower Anyway") {
-                actions.demote(note.subject, in: note.origin, anyway: true)
+            SmallButton(EfficiencyCores.hasEfficiencyCores ? "Move Anyway" : "Lower Anyway") {
+                actions.demote(note.subject, in: note.origin, always: note.always, anyway: true)
             }
             dismiss
         }
@@ -269,34 +355,6 @@ struct PanelProcessNoteView: View {
     }
 }
 
-/// A small button inside a note: a word on the track's grey, nothing louder.
-private struct NoteButton: View {
-    let title: LocalizedStringKey
-    var tint = Design.Palette.primaryText
-    let action: () -> Void
-
-    init(_ title: LocalizedStringKey, tint: Color = Design.Palette.primaryText, action: @escaping () -> Void) {
-        self.title = title
-        self.tint = tint
-        self.action = action
-    }
-
-    var body: some View {
-        Button(action: action) {
-            Text(title)
-                .font(Design.Text.caption.weight(.medium))
-                .foregroundStyle(tint)
-                .lineLimit(1)
-                .fixedSize()
-                .padding(.horizontal, Design.Space.s)
-                .padding(.vertical, Design.Space.xxs)
-                .background(Design.Palette.track, in: Capsule())
-                .contentShape(Capsule())
-        }
-        .buttonStyle(PressableButtonStyle())
-    }
-}
-
 /// The notes of rows that have left the list: an app that quit takes its row with
 /// it, and the line saying so is shown where the row was last.
 struct PanelProcessOrphanNotes: View {
@@ -318,7 +376,7 @@ struct PanelProcessOrphanNotes: View {
 /// Renderer only. `MUSTATS_RENDER_PROCESS=confirm:Xcode,demoted:Music,hover:Music`
 /// draws the states a still image cannot reach by clicking: a row's note
 /// (`quitting`, `running`, `confirm`, `gone`, `problem`, `caution`), the efficiency
-/// marker, and the icon as it is under the pointer.
+/// marker, `always` for the same as a rule, and the icon as it is under the pointer.
 @MainActor
 enum PanelProcessRender {
     private static let requests: [(state: String, name: String)] = {
@@ -333,14 +391,15 @@ enum PanelProcessRender {
         requests.contains { $0.state == "hover" && $0.name == subject.name }
     }
 
-    /// The model the offscreen panel draws with, or nil when nothing was asked for.
-    static func actions(apps: [AppUsage]) -> PanelProcessActions? {
-        guard !requests.isEmpty else { return nil }
+    /// The model the offscreen panel draws with.
+    static func actions(apps: [AppUsage], settings: SettingsStore) -> PanelProcessActions {
         // Every call answers "yes, done" and touches nothing.
         let efficiency = EfficiencyCores(fileURL: nil, system: .init(
             lookup: { ProcessIdentity(pid: $0, startSeconds: 1, startMicroseconds: 0) },
             setBackground: { _, _ in 0 }, currentUID: 501, ownPID: 1))
-        let actions = PanelProcessActions(efficiency: efficiency)
+        let rules = EfficiencyRules(settings: settings, cores: efficiency, system: .init(
+            bundleIdentifier: { $0 }, running: { [] }, members: { _ in [:] }, passes: []))
+        let actions = PanelProcessActions(efficiency: efficiency, rules: rules, settings: settings)
         for request in requests {
             guard let app = apps.first(where: { $0.name == request.name }) else { continue }
             let subject = ProcessSubject(app: app)
@@ -352,10 +411,14 @@ enum PanelProcessRender {
             case "gone": state = .gone(forced: false)
             case "problem": state = .problem(PanelProcessActions.blockProblem(.otherUser, name: app.name))
             case "caution": state = .caution(String(localized: "\(app.name) is playing audio, which may stutter."))
-            case "demoted":
+            case "demoted", "always":
                 let identity = ProcessIdentity(pid: max(app.leaderPID, 2), startSeconds: 1, startMicroseconds: 0)
-                efficiency.demote([ProcessFacts(identity: identity, uid: 501, name: app.name, path: app.path)],
-                                  group: app.path, name: app.name)
+                let facts = ProcessFacts(identity: identity, uid: 501, name: app.name, path: app.path)
+                if request.state == "always" {
+                    rules.add(app: app.path, name: app.name, moving: [facts])
+                } else {
+                    efficiency.demote([facts], group: app.path, name: app.name)
+                }
                 state = nil
             default: state = nil
             }

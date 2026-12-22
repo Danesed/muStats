@@ -179,11 +179,8 @@ public struct MenuBarRenderModel: Equatable, Sendable {
                 toolState: MenuBarToolPill.State? = nil,
                 now: Date = Date()) {
         self.tools = settings.menuBar.showsActiveTools
-            ? MenuBarToolPill.pills(general: settings.general, state: toolState, now: now).map { pill in
-                // Icons off: no symbol name, so the pill draws and measures text alone.
-                var pill = pill
-                if !settings.menuBar.showsToolIcons { pill.symbolName = "" }
-                return pill
+            ? MenuBarToolPill.pills(general: settings.general, state: toolState, now: now).map {
+                settings.menuBar.showsToolIcons ? $0 : $0.withoutIcon
             }
             : []
         let formatter = MetricFormatter(settings: settings.general)

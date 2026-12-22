@@ -2,16 +2,10 @@ import Foundation
 
 // MARK: - CPU
 
+/// The fastest and the slowest cores of a Mac, and the ones between them on a chip that
+/// has three kinds. What they are called differs between chips: see `CoreTier`.
 public enum CoreKind: String, Sendable, Equatable, Hashable, Codable {
-    case performance, efficiency, unknown
-
-    public var shortLabel: String {
-        switch self {
-        case .performance: return "P"
-        case .efficiency: return "E"
-        case .unknown: return ""
-        }
-    }
+    case performance, middle, efficiency, unknown
 }
 
 /// Fractions of a single core's time, each in 0...1, summing to ~1.
@@ -52,8 +46,9 @@ public struct CPUSnapshot: Sendable, Equatable {
     public var loadAverage: LoadAverage
     public var processCount: Int?
     public var threadCount: Int?
-    /// Aggregate P-core and E-core busy fractions, when core kinds are known.
+    /// The busy fraction of each kind of core, when the kinds are known.
     public var performanceBusy: Double?
+    public var middleBusy: Double?
     public var efficiencyBusy: Double?
 
     public init(total: CPULoad = .idleLoad,
@@ -63,6 +58,7 @@ public struct CPUSnapshot: Sendable, Equatable {
                 processCount: Int? = nil,
                 threadCount: Int? = nil,
                 performanceBusy: Double? = nil,
+                middleBusy: Double? = nil,
                 efficiencyBusy: Double? = nil) {
         self.total = total
         self.perCore = perCore
@@ -71,6 +67,7 @@ public struct CPUSnapshot: Sendable, Equatable {
         self.processCount = processCount
         self.threadCount = threadCount
         self.performanceBusy = performanceBusy
+        self.middleBusy = middleBusy
         self.efficiencyBusy = efficiencyBusy
     }
 }
@@ -680,6 +677,37 @@ public struct ProcessRow: Sendable, Equatable, Hashable, Identifiable {
     }
 }
 
+/// Which kind of core an app has been running on over the last few seconds.
+public struct CoreUse: Sendable, Equatable, Hashable {
+    /// The kind most of its time went to.
+    public var kind: CoreKind
+    /// How much of its processor time was on the performance cores, 0 to 1.
+    public var performanceShare: Double
+
+    public init(kind: CoreKind, performanceShare: Double) {
+        self.kind = kind
+        self.performanceShare = performanceShare
+    }
+
+    /// How far past half the share must go before the kind changes. An app that splits
+    /// its time evenly would otherwise swap letters on every sample.
+    static let margin = 0.1
+
+    /// The use after `previous`, for time spent on each kind of core. Nil only when
+    /// there has never been any: an app that is idle now keeps the core it last ran on.
+    static func next(after previous: CoreUse?, performance: Double, total: Double) -> CoreUse? {
+        guard total > 0 else { return previous }
+        let share = min(max(performance / total, 0), 1)
+        let kind: CoreKind
+        switch previous?.kind {
+        case .performance?: kind = share < 0.5 - margin ? .efficiency : .performance
+        case .efficiency?: kind = share > 0.5 + margin ? .performance : .efficiency
+        default: kind = share >= 0.5 ? .performance : .efficiency
+        }
+        return CoreUse(kind: kind, performanceShare: share)
+    }
+}
+
 /// One app with everything it runs counted in: the bill, not the line items.
 ///
 /// A process list answers "which process", and the reader's question is "which app".
@@ -698,9 +726,12 @@ public struct AppUsage: Sendable, Equatable, Hashable, Identifiable {
     public var watts: Double?
     /// Its busiest process, for an action that needs one pid.
     public var leaderPID: Int32
+    /// Nil on a Mac whose cores are all alike, and until the app has run at all.
+    public var cores: CoreUse?
 
     public init(path: String, name: String, processCount: Int = 1, cpuPercent: Double = 0,
-                memoryBytes: UInt64 = 0, watts: Double? = nil, leaderPID: Int32 = 0) {
+                memoryBytes: UInt64 = 0, watts: Double? = nil, leaderPID: Int32 = 0,
+                cores: CoreUse? = nil) {
         self.path = path
         self.name = name
         self.processCount = processCount
@@ -708,6 +739,7 @@ public struct AppUsage: Sendable, Equatable, Hashable, Identifiable {
         self.memoryBytes = memoryBytes
         self.watts = watts
         self.leaderPID = leaderPID
+        self.cores = cores
     }
 
     public var isBundle: Bool { path.hasSuffix(".app") }
@@ -790,6 +822,8 @@ public struct SystemInfoSnapshot: Sendable, Equatable {
     public var physicalCores: Int
     public var logicalCores: Int
     public var performanceCores: Int
+    /// Zero but on a chip with three kinds of core, as the M6 is.
+    public var middleCores: Int
     public var efficiencyCores: Int
     public var totalMemoryBytes: UInt64
     public var isAppleSilicon: Bool
@@ -803,7 +837,8 @@ public struct SystemInfoSnapshot: Sendable, Equatable {
                 modelName: String = "", chipName: String = "", osName: String = "macOS",
                 osVersion: String = "", osBuild: String = "", uptime: TimeInterval = 0,
                 bootTime: Date = Date(), physicalCores: Int = 0, logicalCores: Int = 0,
-                performanceCores: Int = 0, efficiencyCores: Int = 0, totalMemoryBytes: UInt64 = 0,
+                performanceCores: Int = 0, middleCores: Int = 0, efficiencyCores: Int = 0,
+                totalMemoryBytes: UInt64 = 0,
                 isAppleSilicon: Bool = false, gpuCoreCount: Int? = nil,
                 displaySummary: String? = nil) {
         self.hostName = hostName
@@ -819,6 +854,7 @@ public struct SystemInfoSnapshot: Sendable, Equatable {
         self.physicalCores = physicalCores
         self.logicalCores = logicalCores
         self.performanceCores = performanceCores
+        self.middleCores = middleCores
         self.efficiencyCores = efficiencyCores
         self.totalMemoryBytes = totalMemoryBytes
         self.isAppleSilicon = isAppleSilicon

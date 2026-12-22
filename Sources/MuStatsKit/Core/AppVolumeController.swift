@@ -39,7 +39,7 @@ public final class AppVolumeController {
     public enum Permission: Sendable { case granted, undetermined, denied }
 
     /// Process taps arrived with macOS 14.2 and were not dependable before 14.4.
-    public static var isSupported: Bool {
+    public nonisolated static var isSupported: Bool {
         if #available(macOS 14.4, *) { return true }
         return false
     }

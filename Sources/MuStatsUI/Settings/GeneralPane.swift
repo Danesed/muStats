@@ -63,14 +63,19 @@ struct GeneralPane: View {
             }
 
             Section {
+                Toggle("Haptic feedback", isOn: settings.binding(\.general.hapticFeedback))
+            } header: {
+                Text("Trackpad")
+            }
+
+            Section {
                 Toggle("Look up my public IP address",
                        isOn: settings.binding(\.general.fetchesPublicIP))
             } header: {
                 Text("Privacy")
             } footer: {
-                SettingsFootnote("The public IP lookup contacts api.ipify.org when enabled. "
-                                 + "While Network details are open, latency and packet loss contact "
-                                 + "captive.apple.com and the router is pinged. Update checks contact GitHub.")
+                SettingsFootnote("The lookup asks api.ipify.org. Latency asks captive.apple.com and your router, "
+                                 + "only while Network is open. Updates come from GitHub.")
             }
         }
         .settingsFormStyle()

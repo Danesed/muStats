@@ -42,6 +42,16 @@ struct ProcessSubject: Equatable, Identifiable {
         ownedByUser = process.userName.map { $0 == NSUserName() }
     }
 
+    /// Whoever keeps a disk from being ejected.
+    init(holder: DiskEjector.Holder) {
+        id = holder.id
+        name = holder.name
+        let pid = holder.process.identity.pid
+        kind = holder.isApp ? .app(leaderPID: pid) : .process(pid: pid, identity: holder.process.identity)
+        path = holder.isApp ? holder.id : holder.process.path
+        ownedByUser = holder.process.uid == getuid()
+    }
+
     var isBundle: Bool {
         if case .app = kind { return path?.hasSuffix(".app") == true }
         return false
@@ -70,17 +80,27 @@ struct ProcessSubject: Equatable, Identifiable {
     }
 }
 
-/// The words for the two priority actions. Apple silicon has cores to move to; on
-/// Intel the same call is a background priority, and saying "cores" would be a lie.
+/// The words for the priority actions. Most Apple silicon has efficiency cores to move
+/// to; elsewhere the same call is a background priority, and "cores" would be a lie.
 enum ProcessActionCopy {
-    static func demoteTitle(appleSilicon: Bool = EfficiencyCores.isAppleSilicon) -> String {
-        appleSilicon ? "Move to Efficiency Cores" : "Background Priority"
+    static func demoteTitle(cores: Bool = EfficiencyCores.hasEfficiencyCores) -> String {
+        cores ? "Move to Efficiency Cores" : "Background Priority"
     }
 
-    static let restoreTitle = "Restore Priority"
+    static func alwaysTitle(cores: Bool = EfficiencyCores.hasEfficiencyCores) -> String {
+        cores ? "Always on Efficiency Cores" : "Always at Background Priority"
+    }
 
-    static func markerTitle(appleSilicon: Bool = EfficiencyCores.isAppleSilicon) -> String {
-        appleSilicon ? "On efficiency cores" : "At background priority"
+    static func restoreTitle(cores: Bool = EfficiencyCores.hasEfficiencyCores) -> String {
+        cores ? "Back to All Cores" : "Restore Priority"
+    }
+
+    static func markerTitle(cores: Bool = EfficiencyCores.hasEfficiencyCores) -> String {
+        cores ? "On efficiency cores" : "At background priority"
+    }
+
+    static func othersTitle(cores: Bool = EfficiencyCores.hasEfficiencyCores) -> String {
+        cores ? "Other Apps on Efficiency Cores" : "Other Apps at Background Priority"
     }
 
     static func blockReason(_ block: ProcessGuard.Block) -> String {
@@ -113,6 +133,8 @@ struct ProcessNote: Equatable, Identifiable {
     /// The processes the note is about, captured when the action started. A force
     /// quit goes to these and only if each is still the process it was then.
     var targets: [ProcessIdentity] = []
+    /// For a caution: what was asked for was the rule and not a single move.
+    var always = false
 
     var id: String { origin + "\u{1F}" + subject.id }
 }
@@ -179,12 +201,21 @@ final class PanelProcessActions {
     }
 
     let efficiency: EfficiencyCores?
+    let rules: EfficiencyRules?
+    /// Where a keep-awake session is asked for.
+    private let settings: SettingsStore?
+    /// The app the panel opened over. While the panel is up μStats is the one in front,
+    /// and it is the app behind it that the user is working in.
+    var pidBehindPanel: Int32?
     private let system: System
     private(set) var notes: [ProcessNote] = []
     private var followUps: [String: Task<Void, Never>] = [:]
 
-    init(efficiency: EfficiencyCores? = nil, system: System = .live) {
+    init(efficiency: EfficiencyCores? = nil, rules: EfficiencyRules? = nil, settings: SettingsStore? = nil,
+         system: System = .live) {
         self.efficiency = efficiency
+        self.rules = rules
+        self.settings = settings
         self.system = system
     }
 
@@ -203,6 +234,50 @@ final class PanelProcessActions {
         guard let efficiency else { return false }
         if case .process(let pid, _) = subject.kind { return efficiency.isDemoted(pid: pid) }
         return efficiency.isDemoted(group: subject.group)
+    }
+
+    /// An app kept off the fast cores: moved now, moved every time it opens, or both.
+    struct MovedApp: Identifiable, Equatable {
+        var id: String
+        var name: String
+        /// Where its processes are filed, when any has been moved.
+        var group: String?
+        /// The rule's key, when there is one.
+        var rule: String?
+    }
+
+    /// The moved apps and the apps with a rule, each once, by name.
+    static func movedApps(entries: [EfficiencyCores.Entry], rules: [String: String],
+                          identifier: (String) -> String?) -> [MovedApp] {
+        var apps: [String: MovedApp] = [:]
+        for (id, name) in rules { apps[id] = MovedApp(id: id, name: name, rule: id) }
+        for entry in entries {
+            let id = rules.isEmpty ? nil : identifier(entry.group)
+            if let id, rules[id] != nil {
+                apps[id]?.group = entry.group
+            } else {
+                apps[entry.group] = MovedApp(id: entry.group, name: entry.name, group: entry.group)
+            }
+        }
+        return apps.values.sorted {
+            let order = $0.name.localizedStandardCompare($1.name)
+            return order == .orderedSame ? $0.id < $1.id : order == .orderedAscending
+        }
+    }
+
+    /// The apps kept off the fast cores, but for the row's own. A row's menu lists them
+    /// because an app that has been slowed down is often in no list any more, and one
+    /// with a rule may not even be open.
+    func others(than subject: ProcessSubject) -> [MovedApp] {
+        guard let efficiency else { return [] }
+        let own = rules?.identifier(forApp: subject.group)
+        return Self.movedApps(entries: efficiency.entries, rules: rules?.apps ?? [:]) { rules?.identifier(forApp: $0) }
+            .filter { $0.group != subject.group && ($0.rule == nil || $0.rule != own) }
+    }
+
+    func restore(_ app: MovedApp) {
+        if let rule = app.rule { rules?.remove(rule) }
+        if let group = app.group { efficiency?.restore(group: group) }
     }
 
     // MARK: Quit
@@ -268,29 +343,64 @@ final class PanelProcessActions {
         notes = []
     }
 
+    // MARK: Keep awake
+
+    /// The process that stands for the row: an app's own, not one of its helpers.
+    private static func pid(of subject: ProcessSubject) -> Int32 {
+        switch subject.kind {
+        case .app(let leader): return leader
+        case .process(let pid, _): return pid
+        }
+    }
+
+    var canKeepAwake: Bool { settings != nil }
+
+    /// Whether the Mac is being kept awake until this row's process ends.
+    func isAwaited(_ subject: ProcessSubject) -> Bool {
+        settings?.settings.general.keepAwakeWhile?.identity.pid == Self.pid(of: subject)
+    }
+
+    func keepAwake(until subject: ProcessSubject, in origin: String) {
+        guard let identity = ProcessIdentity.current(of: Self.pid(of: subject)) else {
+            set(.gone(forced: false), subject, origin)
+            expire(subject, origin)
+            return
+        }
+        settings?.update {
+            $0.general.keepAwakeSession = .whileRunning(AwaitedProcess(name: subject.name, identity: identity))
+        }
+    }
+
+    func stopKeepingAwake() {
+        settings?.update { $0.general.keepAwakeSession = .off }
+    }
+
     // MARK: Efficiency cores
 
     /// Moves the subject's processes to the background band. The app in front and
     /// anything playing sound are held back with the reason; `anyway` is the user
     /// having read it and asked again.
-    func demote(_ subject: ProcessSubject, in origin: String, anyway: Bool = false) {
+    ///
+    /// `always` also makes it a rule, carried out again every time the app opens.
+    func demote(_ subject: ProcessSubject, in origin: String, always: Bool = false, anyway: Bool = false) {
         guard let efficiency,
               let targets = targets(of: subject, in: origin, primariesOnly: false) else { return }
         let pids = Set(targets.map(\.identity.pid))
         if !anyway {
-            if let front = system.frontmostPID(), pids.contains(front) {
+            if let front = pidBehindPanel ?? system.frontmostPID(), pids.contains(front) {
                 set(.caution(String(localized: "\(subject.name) is the app in front. It would feel slow.")),
-                    subject, origin)
+                    subject, origin, always: always)
                 return
             }
             if !system.audioPIDs().isDisjoint(with: pids) {
                 set(.caution(String(localized: "\(subject.name) is playing audio, which may stutter.")),
-                    subject, origin)
+                    subject, origin, always: always)
                 return
             }
         }
         efficiency.prune()
-        let outcome = efficiency.demote(targets, group: subject.group, name: subject.name)
+        let outcome = (always ? rules?.add(app: subject.group, name: subject.name, moving: targets) : nil)
+            ?? efficiency.demote(targets, group: subject.group, name: subject.name)
         if outcome.moved == 0 {
             set(.problem(String(localized: "macOS refused to change the priority of \(subject.name).")),
                 subject, origin)
@@ -300,7 +410,20 @@ final class PanelProcessActions {
         }
     }
 
+    /// Whether the row's app can have a rule: a whole app, not one of its processes.
+    func canBeAlways(_ subject: ProcessSubject) -> Bool {
+        subject.isBundle && rules?.identifier(forApp: subject.group) != nil
+    }
+
+    func isAlways(_ subject: ProcessSubject) -> Bool {
+        subject.isBundle && rules?.isAlways(app: subject.group) == true
+    }
+
+    /// Back on every core, and no rule left to move it again.
     func restore(_ subject: ProcessSubject, in origin: String) {
+        if isAlways(subject), let identifier = rules?.identifier(forApp: subject.group) {
+            rules?.remove(identifier)
+        }
         efficiency?.restore(group: subject.group)
         if let note = note(for: subject, in: origin) { dismiss(note) }
     }
@@ -335,8 +458,8 @@ final class PanelProcessActions {
     }
 
     private func set(_ state: ProcessNote.State, _ subject: ProcessSubject, _ origin: String,
-                     targets: [ProcessIdentity] = []) {
-        let note = ProcessNote(origin: origin, subject: subject, state: state, targets: targets)
+                     targets: [ProcessIdentity] = [], always: Bool = false) {
+        let note = ProcessNote(origin: origin, subject: subject, state: state, targets: targets, always: always)
         followUps.removeValue(forKey: note.id)?.cancel()
         withAnimation(Design.Motion.respectingAccessibility(Design.Motion.value)) {
             if let index = notes.firstIndex(where: { $0.id == note.id }) {

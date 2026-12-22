@@ -20,8 +20,10 @@ struct ShortcutsFormSections: View {
             // beside it.
             Section {
                 ForEach(ShortcutAction.allCases, id: \.self) { action in
-                    LabeledContent(action.label) {
+                    LabeledContent {
                         ShortcutRecorderField(action: action, settings: settings)
+                    } label: {
+                        Text(localizing: action.label)
                     }
                 }
             }

@@ -361,3 +361,36 @@ struct CollectorContractTests {
         #expect(source.callCount == 0, "sampled while the machine was asleep")
     }
 }
+
+@Suite("Which core is of which kind")
+struct CoreMapTests {
+    private func map(_ types: String) -> [Int: Character] {
+        Dictionary(uniqueKeysWithValues: types.enumerated().map { ($0.offset, $0.element) })
+    }
+
+    @Test("the device tree's word is taken, in whatever order the kernel numbers the cores")
+    func deviceTree() {
+        // An M6: two super cores before the four performance ones, in the same complex.
+        let m6 = CPUCollector.coreKinds(logical: 12, counts: [2, 4, 6], clusterTypes: map("EEEEEEPPMMMM"))
+        #expect(m6 == Array(repeating: .efficiency, count: 6) + Array(repeating: .performance, count: 2)
+            + Array(repeating: .middle, count: 4))
+        // An M5 Max has no efficiency cores: its slower ones are "M".
+        let m5Max = CPUCollector.coreKinds(logical: 6, counts: [2, 4], clusterTypes: map("MMMMPP"))
+        #expect(m5Max == Array(repeating: .efficiency, count: 4) + Array(repeating: .performance, count: 2))
+        #expect(CPUCollector.coreKinds(logical: 4, counts: [2, 2], clusterTypes: map("PEPE"))
+            == [.performance, .efficiency, .performance, .efficiency])
+    }
+
+    @Test("without it, two kinds go by the kernel's order and three are not guessed")
+    func fallback() {
+        #expect(CPUCollector.coreKinds(logical: 5, counts: [2, 3], clusterTypes: [:])
+            == [.efficiency, .efficiency, .efficiency, .performance, .performance])
+        // A map that contradicts the counts is not believed.
+        #expect(CPUCollector.coreKinds(logical: 5, counts: [2, 3], clusterTypes: map("EPPPP"))
+            == [.efficiency, .efficiency, .efficiency, .performance, .performance])
+        #expect(CPUCollector.coreKinds(logical: 12, counts: [2, 4, 6], clusterTypes: [:])
+            == Array(repeating: .unknown, count: 12))
+        #expect(CPUCollector.coreKinds(logical: 8, counts: [8], clusterTypes: [:]) == Array(repeating: .unknown, count: 8))
+        #expect(CPUCollector.coreKinds(logical: 8, counts: [4, 3], clusterTypes: [:]) == Array(repeating: .unknown, count: 8))
+    }
+}

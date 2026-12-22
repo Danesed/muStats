@@ -290,7 +290,7 @@ public final class MenuBarContentView: NSView {
             var textWidth = width(pill.text, role: .pill)
             if model.usesFixedWidth { textWidth = max(textWidth, width(pill.widestText, role: .pill)) }
             let width = Layout.pillInset * 2 + glyphWidth
-                + (glyphWidth > 0 ? Layout.glyphGap : 0) + textWidth
+                + (glyphWidth > 0 && textWidth > 0 ? Layout.glyphGap : 0) + textWidth
             pillPlacements.append(PillPlacement(pill: pill, x: content, width: width,
                                                 glyphWidth: glyphWidth, textWidth: textWidth))
             content += width

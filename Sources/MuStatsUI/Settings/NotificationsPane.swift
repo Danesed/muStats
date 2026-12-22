@@ -39,8 +39,7 @@ struct NotificationsPane: View {
             } header: {
                 Text("Smart alerts")
             } footer: {
-                SettingsFootnote("Worked out from what this Mac usually does rather than from a "
-                                 + "threshold. \"Unusual\" needs about a week of history first.")
+                SettingsFootnote("Compared with what this Mac usually does. \"Unusual\" needs a week of history.")
             }
             .disabled(!isEnabled)
 
@@ -88,11 +87,10 @@ struct NotificationsPane: View {
             case .granted, .undetermined:
                 EmptyView()
             case .requesting:
-                SettingsFootnote("Waiting for your answer to the macOS permission prompt.")
+                SettingsFootnote("Waiting for your answer to macOS.")
             case .unavailable:
                 VStack(alignment: .leading, spacing: Design.Space.s) {
-                    SettingsCaution("macOS is not allowing μStats to send notifications, "
-                                    + "so these rules cannot alert you.")
+                    SettingsCaution("macOS blocks notifications from μStats.")
                     Button("Open Notification Settings…") { openSystemNotificationSettings() }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -125,9 +123,7 @@ struct NotificationsPane: View {
                isOn: settings.binding(\.notifications.notifiesOnPublicIPChange))
         if isEnabled, settings.settings.notifications.notifiesOnPublicIPChange,
            !settings.settings.general.fetchesPublicIP {
-            SettingsFootnote("Needs the public IP lookup, which is off. "
-                             + "Turn on \"Look up my public IP address\" in General "
-                             + "for this to alert.")
+            SettingsFootnote("First turn on \"Look up my public IP address\" in General.")
         }
     }
 

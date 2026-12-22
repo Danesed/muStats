@@ -1,10 +1,9 @@
 import SwiftUI
 import MuStatsKit
 
-/// The tools, set from the settings window: the same levers as the panel's Tools
-/// tab, the lid switch, the volume of single apps, and the helper's install and
-/// removal with what it is said in full. Whether the tab is in the panel at all is a Panel setting, next to
-/// Today and Chip.
+/// The tools: which ones the panel has and in what order, then the ones that can be set
+/// from here, and the helper. Whether the tab is in the panel at all is a Panel setting,
+/// next to Today and Chip.
 struct ToolsPane: View {
     let settings: SettingsStore
     /// Absent in the offscreen renderer: the switches draw, the helper actions are off.
@@ -44,6 +43,7 @@ struct ToolsPane: View {
                        label: "Keep the Mac awake",
                        marks: KeepAwakeScale.marks,
                        pocket: .trailing,
+                       decides: general.keepAwakeWhile == nil,
                        markFont: Design.Text.caption,
                        valueText: KeepAwakeScale.name,
                        onPreview: { awakePreview = $0 },
@@ -71,7 +71,18 @@ struct ToolsPane: View {
     var body: some View {
         Form {
             Section {
+                SettingsListBox {
+                    ToolArrangeList(settings: settings, rowHeight: 30, font: .body).padding(Design.Space.xxs)
+                }
+            } header: {
+                Text("Tools in the Panel")
+            } footer: {
+                SettingsFootnote("Click to show or hide. Drag to reorder.")
+            }
+
+            Section {
                 keepAwake
+                LabeledContent("Until an app quits") { AwaitedAppMenu(settings: settings, namesApp: true) }
                 Toggle("Keep awake with the lid closed", isOn: lidClosed)
                     .disabled(working)
                 if let notice = powerTools?.lidClosedNotice {
@@ -82,14 +93,11 @@ struct ToolsPane: View {
             } header: {
                 Text("Keep Awake")
             } footer: {
-                SettingsFootnote("Drag to choose how long the Mac and its display stay on. All the way right "
-                                 + "is Always. A timed session survives a restart of μStats and ends on time. "
-                                 + "With the lid closed too, the Mac keeps running shut, even in a bag: it stops "
-                                 + "on its own at \(PowerTools.lidClosedBatteryFloor)% battery or when the Mac "
-                                 + "gets hot. That part needs the helper below.")
+                SettingsFootnote("With the lid closed it runs even in a bag. It stops at "
+                                 + "\(PowerTools.lidClosedBatteryFloor)% battery or if the Mac gets hot.")
             }
 
-            if PanelTools.fanControlSupported {
+            if PanelTool.fans.isAvailable {
                 Section {
                     // The lever appears once there is a helper to carry it out: before
                     // that, the Helper row below already says what is missing.
@@ -126,14 +134,13 @@ struct ToolsPane: View {
                 } header: {
                     Text("Fans")
                 } footer: {
-                    SettingsFootnote("A share of each fan's own range, from Auto to Max. The fans go back to "
-                                     + "Auto when you quit μStats, or if the Mac gets hot.")
+                    SettingsFootnote("Back to Auto when you quit μStats, or if the Mac gets hot.")
                 }
             }
 
             if AppVolumeController.isSupported {
                 Section {
-                    Toggle("Sound by app", isOn: settings.binding(\.general.soundByAppEnabled))
+                    Toggle("A volume for each app", isOn: settings.binding(\.general.soundByAppEnabled))
                     if settings.settings.general.soundByAppEnabled || SoundTool.renderSample != nil {
                         SoundAppList(settings: settings, sound: powerTools?.sound,
                                      apps: powerTools?.sound.apps ?? SoundTool.renderSample ?? [],
@@ -141,14 +148,22 @@ struct ToolsPane: View {
                                      roomy: true)
                     }
                 } header: {
-                    Text("Sound by app")
+                    Text("Sound by App")
                 } footer: {
-                    SettingsFootnote("Turn one app down, or off, and leave the rest as they are. The apps "
-                                     + "playing now are listed here. Off, nothing about it runs. On, μStats "
-                                     + "handles an app's sound only while its lever is below 100%. A browser is "
-                                     + "one app: its tabs share one sound. macOS asks once for the System Audio "
-                                     + "Recording permission. The sound is never recorded and never leaves the Mac.")
+                    SettingsFootnote("Lists the apps playing now. A browser is one app. macOS asks for the "
+                                     + "System Audio Recording permission: μStats records nothing.")
                 }
+            }
+
+            Section {
+                Toggle("Mute every microphone", isOn: settings.binding(\.general.microphoneMuted))
+                if let open = powerTools?.microphone.open, !open.isEmpty {
+                    SettingsCaution(String(localized: "Still on: \(open.joined(separator: ", "))"))
+                }
+            } header: {
+                Text("Microphone")
+            } footer: {
+                SettingsFootnote("For every app. You can give it a key combination in Shortcuts.")
             }
 
             // Its own section, on every Mac: the lid switch needs the helper on an
@@ -182,12 +197,9 @@ struct ToolsPane: View {
                         .font(.callout)
                 }
             } footer: {
-                SettingsFootnote(PanelTools.fanControlSupported
-                                 ? "Only root can set fan speed or hold off the sleep a closed lid forces. "
-                                   + "The helper does those two things and reports status, nothing else. It is "
-                                   + "installed once, with your password."
-                                 : "Only root can hold off the sleep a closed lid forces. The helper does that "
-                                   + "and nothing else. It is installed once, with your password.")
+                SettingsFootnote(PanelTool.fans.isAvailable
+                                 ? "Sets the fans and keeps the Mac awake with the lid closed. You install it once, with your password."
+                                 : "Keeps the Mac awake with the lid closed. You install it once, with your password.")
             }
         }
         .settingsFormStyle()
@@ -195,7 +207,7 @@ struct ToolsPane: View {
             // The lid switch needs to know about the helper on an Intel Mac too.
             powerTools?.checkFanHelper()
             // The fan speeds are asked for only while this pane is open.
-            guard PanelTools.fanControlSupported else { return }
+            guard PanelTool.fans.isAvailable else { return }
             await powerTools?.watchFans()
         }
         // The apps playing sound are listed only while this pane is open.

@@ -9,7 +9,7 @@ import MuStatsKit
 /// Free of AppKit and of `PowerTools` for the reason `MenuBarItemRender` is: the view
 /// draws what it is handed, and this can be tested without a screen or a helper.
 public struct MenuBarToolPill: Equatable, Sendable {
-    public enum Kind: Sendable { case keepAwake, fans }
+    public enum Kind: Sendable { case keepAwake, fans, microphone }
 
     /// What `PowerTools` reports beyond the settings. The settings say what the user
     /// asked for; this says what is really held.
@@ -35,6 +35,17 @@ public struct MenuBarToolPill: Equatable, Sendable {
     public var isFilled: Bool
     public var accessibilityLabel: String
 
+    /// The pill with no glyph, for a bar the user keeps to words.
+    public var withoutIcon: MenuBarToolPill {
+        var pill = self
+        pill.symbolName = ""
+        if text.isEmpty {
+            pill.text = "Mic"
+            pill.widestText = "Mic"
+        }
+        return pill
+    }
+
     public init(kind: Kind, symbolName: String, text: String, isFilled: Bool = false,
                 accessibilityLabel: String) {
         self.kind = kind
@@ -58,6 +69,10 @@ public struct MenuBarToolPill: Equatable, Sendable {
             if let until = general.keepAwakeUntil {
                 text = countdownText(until.timeIntervalSince(now))
                 spoken = "Keep awake, \(text) left"
+            } else if let process = general.keepAwakeWhile {
+                // Not for ever, and for how long nobody knows.
+                text = "…"
+                spoken = "Keep awake until \(process.name) quits"
             } else {
                 text = "∞"
                 spoken = "Keep awake, always"
@@ -73,6 +88,11 @@ public struct MenuBarToolPill: Equatable, Sendable {
             let text = fanText(general.fanPercent)
             pills.append(MenuBarToolPill(kind: .fans, symbolName: "fan.fill", text: text,
                                          accessibilityLabel: "Fans \(text)"))
+        }
+        // Its glyph says it all: a word beside it would only make the bar longer.
+        if general.microphoneMuted {
+            pills.append(MenuBarToolPill(kind: .microphone, symbolName: "mic.slash.fill", text: "",
+                                         accessibilityLabel: "Microphone muted"))
         }
         return pills
     }

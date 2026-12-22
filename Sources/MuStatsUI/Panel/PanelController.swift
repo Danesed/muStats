@@ -84,12 +84,13 @@ public final class PanelController: NSObject, NSWindowDelegate {
     private static let windowReleaseDelay: Duration = .seconds(30)
 
     public init(engine: MetricsEngine, settings: SettingsStore, updates: SoftwareUpdater? = nil,
-                powerTools: PowerTools? = nil, efficiency: EfficiencyCores? = nil) {
+                powerTools: PowerTools? = nil, efficiency: EfficiencyCores? = nil,
+                rules: EfficiencyRules? = nil) {
         self.engine = engine
         self.settings = settings
         self.updates = updates
         self.powerTools = powerTools
-        self.processActions = PanelProcessActions(efficiency: efficiency)
+        self.processActions = PanelProcessActions(efficiency: efficiency, rules: rules, settings: settings)
         super.init()
     }
 
@@ -134,6 +135,9 @@ public final class PanelController: NSObject, NSWindowDelegate {
         window.alphaValue = 1
         // The app in front, so the keyboard can go back to it when the panel closes.
         if !NSApp.isActive { appBeforePanel = NSWorkspace.shared.frontmostApplication }
+        processActions.pidBehindPanel = appBeforePanel?.processIdentifier
+        // Helpers an app started since, and the processes that have exited.
+        if let rules = processActions.rules { Task { await rules.refresh() } }
         window.orderFrontRegardless()
         // Key from the first frame. A panel that is not key is drawn in its inactive
         // look, and on macOS 26 that includes the glass: the shading it takes from the
@@ -142,6 +146,7 @@ public final class PanelController: NSObject, NSWindowDelegate {
         // `hide` hands it back.
         window.makeKey()
         installDismissMonitors()
+        followList(in: window)
         isVisible = true
         layout?.isPanelVisible = true
         remeasureAfterPresent()
@@ -203,6 +208,13 @@ public final class PanelController: NSObject, NSWindowDelegate {
         layout?.request(module)
     }
 
+    /// Open the panel on the list the tools are chosen and ordered from.
+    public func showToolArranger(anchoredTo anchor: NSRect?, on screen: NSScreen?) {
+        if !isVisible { present(anchoredTo: anchor, on: screen, opensOnAlert: false) }
+        layout?.selectedTab = .tools
+        layout?.arrangesTools = true
+    }
+
     /// The same toggle a row click performs, for `mustats://toggle/<module>`:
     /// scripted driving goes through the identical staged transaction so what it
     /// exercises is what a click exercises.
@@ -223,6 +235,7 @@ public final class PanelController: NSObject, NSWindowDelegate {
         restoreAfterAutoOpen()
         lastHidden = Date()
         layout?.isPanelVisible = false
+        layout?.arrangesTools = false
         engine.setPanelDetails([], processCount: false)
         // A question left open is not one to find again at the next opening, and the
         // few seconds of follow-up after a Quit end with the panel.
@@ -306,6 +319,8 @@ public final class PanelController: NSObject, NSWindowDelegate {
             self.memoryPressureSource = nil
             self.window = nil
             self.layout = nil
+            if let observer = self.listObserver { NotificationCenter.default.removeObserver(observer) }
+            self.listObserver = nil
             self.lastAnchor = nil
             self.lastScreen = nil
             // Dropping the delegate first: `close` notifies it, and this controller has
@@ -380,6 +395,7 @@ public final class PanelController: NSObject, NSWindowDelegate {
     /// destination. Intrinsic callbacks and resize delegate re-entry are ignored until
     /// the transaction has completed.
     func toggleModule(_ module: PanelModule) {
+        Haptics.tap()
         guard !isDisclosureTransitionActive else { return }
 
         let current = settings.settings.panel.collapsedModules
@@ -565,9 +581,50 @@ public final class PanelController: NSObject, NSWindowDelegate {
     /// job, and only where its run-loop pass is safe.
     private func idealSize(of window: NSWindow) -> NSSize {
         window.layoutIfNeeded()
-        return window.contentView?.fittingSize
+        let fitting = window.contentView?.fittingSize
             ?? NSSize(width: PanelSettings.width, height: window.frame.height)
+        if #available(macOS 26.0, *) { return fitting }
+        guard let height = listedHeight(of: window) else { return fitting }
+        return NSSize(width: fitting.width > 0 ? fitting.width : PanelSettings.width, height: height)
     }
+
+    /// The window height that shows the whole list: the list itself, and what the
+    /// window holds around it.
+    ///
+    /// On macOS 15 `fittingSize` can answer with the height from before the last
+    /// change. A module that opened measured 636 while its reveal ran and 365, the
+    /// closed panel, once it had ended; the window went back to 365 and the module
+    /// had to be scrolled to. The scroll view's own document had the right height at
+    /// every one of those moments.
+    private func listedHeight(of window: NSWindow) -> CGFloat? {
+        guard let content = window.contentView, let scroll = Self.scrollView(in: content),
+              let list = scroll.documentView?.frame.height, list > 0 else { return nil }
+        return content.bounds.height - scroll.contentView.bounds.height + list
+    }
+
+    private static func scrollView(in view: NSView) -> NSScrollView? {
+        if let scroll = view as? NSScrollView { return scroll }
+        for subview in view.subviews {
+            if let found = scrollView(in: subview) { return found }
+        }
+        return nil
+    }
+
+    /// Fits the window again when the list changes height. Before macOS 26 the hosting
+    /// view does not always say so itself: a section that filled in later, or another
+    /// tab, left the window as it was.
+    private func followList(in window: NSWindow) {
+        if #available(macOS 26.0, *) { return }
+        guard listObserver == nil,
+              let list = window.contentView.flatMap(Self.scrollView(in:))?.documentView else { return }
+        list.postsFrameChangedNotifications = true
+        listObserver = NotificationCenter.default.addObserver(
+            forName: NSView.frameDidChangeNotification, object: list, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.scheduleContentResize() }
+        }
+    }
+
+    private var listObserver: (any NSObjectProtocol)?
 
     /// The staged disclosure measure, taken while the final hierarchy is still
     /// pending on SwiftUI's render tick.

@@ -21,6 +21,7 @@ final class AppCoordinator {
     private let powerTools: PowerTools
     /// The processes moved to the efficiency cores, and the duty to put them back.
     private let efficiency: EfficiencyCores
+    private let efficiencyRules: EfficiencyRules
     /// Set from `MUSTATS_DEMO`: the app runs on fixture data for screenshots.
     private let demo: OffscreenRenderer.Scenario?
 
@@ -72,8 +73,11 @@ final class AppCoordinator {
         let efficiency = EfficiencyCores(fileURL: EfficiencyCores.fileURL(
             in: store.settingsFileURL.deletingLastPathComponent()))
         self.efficiency = efficiency
+        let efficiencyRules = EfficiencyRules(settings: store, cores: efficiency)
+        self.efficiencyRules = efficiencyRules
         self.panel = PanelController(engine: engine, settings: store, updates: updater,
-                                     powerTools: powerTools, efficiency: efficiency)
+                                     powerTools: powerTools, efficiency: efficiency,
+                                     rules: efficiencyRules)
         self.settingsWindow = SettingsWindowController(engine: engine, settings: store,
                                                       updater: updater, authority: authority,
                                                       powerTools: powerTools)
@@ -85,6 +89,10 @@ final class AppCoordinator {
     // MARK: Lifecycle
 
     func start() {
+        let store = settingsStore
+        Haptics.isEnabled = { store.settings.general.hapticFeedback }
+        KeyboardLock.shared.onLock = { [weak self] in self?.panel.hide() }
+
         statusItem.onPrimaryAction = { [weak self] in self?.togglePanel() }
         statusItem.onSecondaryAction = { [weak self] in self?.showContextMenu() }
         statusItem.onAlternateAction = { [weak self] metric in self?.openActivityMonitor(for: metric) }
@@ -103,11 +111,14 @@ final class AppCoordinator {
         // leaving the frontmost app alone: the panel is worth having precisely because
         // it can be summoned over another app without interrupting it.
         hotKeys.onAction = { [weak self] action in
-            guard let self else { return }
+            // Locked, the keyboard does nothing, ours included.
+            guard let self, !KeyboardLock.shared.isLocked else { return }
             switch action {
             case .togglePanel: self.togglePanel()
             case .toggleMenuBarItem: self.toggleMenuBarItem()
             case .openSettings: self.showSettings()
+            case .muteMicrophone: self.powerTools.microphone.toggle()
+            case .lockKeyboard: self.lockKeyboard()
             }
         }
 
@@ -121,6 +132,7 @@ final class AppCoordinator {
         powerTools.start()
         // A run that crashed left its list behind: finish what its quit would have done.
         efficiency.recover()
+        efficiencyRules.start()
         thresholdMonitor.start()
         hotKeys.start()
         // Sparkle schedules its own checks from here, once a week, and shows its window
@@ -165,6 +177,7 @@ final class AppCoordinator {
     }
 
     func shutdown() {
+        KeyboardLock.shared.unlock()
         for observer in observers {
             NSWorkspace.shared.notificationCenter.removeObserver(observer)
             DistributedNotificationCenter.default().removeObserver(observer)
@@ -177,6 +190,7 @@ final class AppCoordinator {
         engine.stop()
         statusItem.remove()
         powerTools.stop()
+        efficiencyRules.stop()
         // Before anything that could fail: a process left slow has nobody to undo it.
         efficiency.restoreAll()
         settingsStore.flush()
@@ -244,12 +258,24 @@ final class AppCoordinator {
         let menu = NSMenu()
         menu.addItem(withTitle: String(localized: "Settings…"), action: #selector(menuShowSettings), keyEquivalent: ",")
             .target = self
+        if settingsStore.settings.panel.showsTools {
+            menu.addItem(withTitle: String(localized: "Customize Tools…"), action: #selector(menuCustomizeTools), keyEquivalent: "")
+                .target = self
+        }
         menu.addItem(.separator())
         menu.addItem(withTitle: String(localized: "Quit μStats"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         statusItem.presentMenu(menu)
     }
 
     @objc private func menuShowSettings() { showSettings() }
+
+    @objc private func menuCustomizeTools() {
+        let anchor = statusItem.anchorRect
+        panelAnchor = anchor
+        panel.showToolArranger(anchoredTo: anchor, on: statusItem.anchorScreen)
+    }
+
+    private func lockKeyboard() { KeyboardLock.shared.lock() }
 
     /// Opens Activity Monitor on the tab behind the readout that was Option-clicked.
     ///
@@ -281,7 +307,10 @@ final class AppCoordinator {
 
         observers.append(workspace.addObserver(forName: NSWorkspace.willSleepNotification,
                                                object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.engine.setSystemAsleep(true) }
+            MainActor.assumeIsolated {
+                KeyboardLock.shared.unlock()
+                self?.engine.setSystemAsleep(true)
+            }
         })
         observers.append(workspace.addObserver(forName: NSWorkspace.didWakeNotification,
                                                object: nil, queue: .main) { [weak self] _ in

@@ -641,50 +641,145 @@ struct LiveChipFitTests {
         }
     }
 
-    @Test("four cores draw large, an Ultra's many still fit, and no two overlap")
-    func cores() throws {
-        let base = ChipFloorplan.make(size: size, performance: 4, efficiency: 4, gpu: 8)
-        check(base.performance, count: 4)
-        check(try #require(base.efficiency), count: 4)
-        check(base.gpu, count: 8)
-        // A performance core is the larger core.
-        let performanceCell = base.performance.cells[0]
-        let efficiencyCell = (try #require(base.efficiency)).cells[0]
-        #expect(performanceCell.width * performanceCell.height > efficiencyCell.width * efficiencyCell.height)
-        #expect(base.performance.cells[0].width >= 13, "large enough to draw its structure")
+    private func plan(_ chip: ChipFixture) -> ChipFloorplan {
+        let model = ChipModel(name: chip.name)
+        let kinds: [CoreKind] = chip.cores.count == 3 ? [.performance, .middle, .efficiency] : [.performance, .efficiency]
+        return ChipFloorplan.make(size: CGSize(width: size.width, height: ChipFloorplan.height(for: model)), model: model,
+                                  cores: Dictionary(uniqueKeysWithValues: zip(kinds, chip.cores.map(\.count))), gpu: chip.gpu)
+    }
 
-        let ultra = ChipFloorplan.make(size: size, performance: 24, efficiency: 8, gpu: 80)
-        check(ultra.performance, count: 24)
-        check(try #require(ultra.efficiency), count: 8)
-        check(ultra.gpu, count: 80)
+    private func plan(performance: Int, efficiency: Int = 0, gpu: Int = 10) -> ChipFloorplan {
+        ChipFloorplan.make(size: size, cores: [.performance: performance, .efficiency: efficiency], gpu: gpu)
+    }
+
+    @Test("every chip from the M1 to the M6 has all its cores, on its dies, and nothing overlaps",
+          arguments: ChipFixture.all.map(\.name))
+    func everyChip(name: String) throws {
+        let chip = try #require(ChipFixture.all.first { $0.name == name })
+        let plan = plan(chip)
+        let package = CGRect(origin: .zero, size: plan.size)
+
+        // Every core has one cell, and the two halves of an Ultra do not show the same one.
+        for (kind, count) in zip([CoreKind.performance, chip.cores.count == 3 ? .middle : .efficiency, .efficiency],
+                                 chip.cores.map(\.count)) {
+            let shown = plan.clusters.filter { $0.kind == kind }.flatMap { $0.first..<$0.first + $0.block.cells.count }
+            #expect(shown == Array(0..<count))
+        }
+        #expect(plan.gpu.reduce(0) { $0 + $1.cells.count } == chip.gpu)
+
+        let blocks = plan.clusters.map(\.block) + plan.gpu
+        for (index, block) in blocks.enumerated() {
+            check(block, count: block.cells.count)
+            #expect(plan.dies.filter { $0.frame.contains(block.frame) }.count == 1, "a block is on one die")
+            for other in blocks[(index + 1)...] { #expect(!block.frame.intersects(other.frame)) }
+            for die in plan.dies { #expect(!block.frame.intersects(die.plate)) }
+        }
+        for (index, die) in plan.dies.enumerated() {
+            #expect(package.contains(die.frame))
+            #expect(die.frame.contains(die.plate))
+            for other in plan.dies[(index + 1)...] { #expect(!die.frame.intersects(other.frame)) }
+        }
+        for (index, module) in plan.modules.enumerated() {
+            #expect(package.contains(module.frame))
+            #expect(!module.frame.intersects(plan.body), "memory sits beside the silicon, not on it")
+            check(module, count: module.cells.count)
+            #expect(module.cells[0].minY > module.cells.last!.minY, "a module fills from the bottom")
+            for other in plan.modules[(index + 1)...] { #expect(!module.frame.intersects(other.frame)) }
+        }
+        #expect(plan.dies.contains { $0.plate == plan.nameplate })
+        #expect(plan.dies.contains { $0.plate == plan.heatplate })
+    }
+
+    @Test("each chip is put together the way that chip is")
+    func families() {
+        func shape(_ name: String) -> [Int] {
+            let model = ChipModel(name: name)
+            let plan = plan(ChipFixture.all.first { $0.name == name }!)
+            #expect(plan.modules.count == model.memory.left + model.memory.right)
+            return [plan.dies.count, plan.joins.count, plan.modules.count]
+        }
+        #expect(shape("Apple M1") == [1, 0, 2])
+        #expect(shape("Apple M1 Pro") == [1, 0, 2])
+        #expect(shape("Apple M2 Pro") == [1, 0, 4])
+        #expect(shape("Apple M3 Pro") == [1, 0, 3])
+        #expect(shape("Apple M4 Max") == [1, 0, 4])
+        #expect(shape("Apple M3 Ultra") == [2, 1, 8])
+        #expect(shape("Apple M5 Max") == [2, 1, 4])
+        #expect(shape("Apple M5 Ultra") == [4, 3, 8])
+        #expect(shape("Apple M6") == [1, 0, 2])
+        #expect(shape("Apple A18 Pro") == [1, 0, 1])
+    }
+
+    @Test("the model is read from the name macOS gives")
+    func names() {
+        #expect(ChipModel(name: "Apple M4 Pro") == ChipModel(generation: 4, tier: .pro))
+        #expect(ChipModel(name: "Apple M1 (Virtual)") == ChipModel(generation: 1))
+        #expect(ChipModel(name: "Apple M12 Ultra") == ChipModel(generation: 12, tier: .ultra))
+        // An iPhone's Pro is not the M family's, and an Intel "m3" is no M3.
+        #expect(ChipModel(name: "Apple A18 Pro") == ChipModel(generation: nil, isPhoneChip: true))
+        #expect(ChipModel(name: "Intel(R) Core(TM) m3-7Y32 CPU @ 1.10GHz") == ChipModel(generation: nil))
+        #expect(ChipModel(name: "") == ChipModel(generation: nil))
+    }
+
+    @Test("a faster core is a larger core")
+    func sizes() throws {
+        for name in ["Apple M1", "Apple M4", "Apple M5"] {
+            let plan = plan(try #require(ChipFixture.all.first { $0.name == name }))
+            let areas = plan.clusters.map { $0.block.cells[0].width * $0.block.cells[0].height }
+            #expect(areas[0] > areas[1])
+        }
+        #expect(plan(performance: 4, efficiency: 4).clusters[0].block.cells[0].width >= 13, "large enough to draw its structure")
+    }
+
+    @Test("a cluster's shared cache lies between its cores and touches none")
+    func sharedCache() throws {
+        for (performance, efficiency) in [(1, 1), (4, 4), (5, 6), (8, 4), (12, 4), (24, 8), (3, 0)] {
+            let plan = plan(performance: performance, efficiency: efficiency)
+            for block in plan.clusters.map(\.block) {
+                let cache = try #require(block.cache)
+                #expect(block.frame.contains(cache))
+                #expect(!cache.intersects(block.label))
+                for cell in block.cells + block.spare { #expect(!cell.intersects(cache)) }
+            }
+            #expect(plan.gpu[0].cache == nil)
+        }
+        #expect(ChipFloorplan.make(size: size, cores: [:], gpu: 1).clusters[0].block.cells.isEmpty)
+    }
+
+    @Test("neighbouring cores are mirror images, along the row and down the column")
+    func mirrored() {
+        let block = plan(performance: 6).clusters[0].block
+        #expect(block.columns > 1)
+        #expect(block.flip(0) == (false, false))
+        #expect(block.flip(1) == (true, false))
+        #expect(block.flip(block.columns) == (false, true))
+    }
+
+    @Test("the pictures are exact to the pixel, and the same every time they are drawn")
+    @MainActor
+    func pictures() throws {
+        for (name, scale) in [("Apple M3 Pro", 1.0), ("Apple M3 Ultra", 2.0), ("Apple M5 Ultra", 1.0)] as [(String, CGFloat)] {
+            let plan = plan(try #require(ChipFixture.all.first { $0.name == name }))
+            let art = try #require(ChipArt.make(plan, scale: scale))
+            #expect(art.silicon.width == Int(plan.size.width * scale))
+            #expect(art.silicon.height == Int(plan.size.height * scale))
+            #expect(art.gpu.count == plan.gpu.count)
+            for (cluster, picture) in zip(plan.clusters, art.clusters) {
+                let core = ChipPixels.snapped(cluster.block.cells[0], scale: scale)
+                #expect(try #require(picture).width == Int((core.width * scale).rounded()))
+                #expect(try #require(picture).height == Int((core.height * scale).rounded()))
+            }
+            let again = try #require(ChipArt.make(plan, scale: scale))
+            #expect(art.silicon.dataProvider?.data as Data? == again.silicon.dataProvider?.data as Data?)
+        }
     }
 
     @Test("a Mac with one kind of core gives the whole column to it")
     func oneKind() {
-        let intel = ChipFloorplan.make(size: size, performance: 8, efficiency: 0, gpu: 1)
-        #expect(intel.efficiency == nil)
-        check(intel.performance, count: 8)
-        #expect(intel.performance.frame.height > 150)
-    }
-
-    @Test("every part stays on the die or beside it, inside the package")
-    func bounds() throws {
-        let plan = ChipFloorplan.make(size: size, performance: 6, efficiency: 6, gpu: 18)
-        let package = CGRect(origin: .zero, size: size)
-        #expect(package.contains(plan.die))
-        for block in [plan.performance, try #require(plan.efficiency), plan.gpu] {
-            #expect(plan.die.contains(block.frame))
-        }
-        #expect(plan.die.contains(plan.nameplate))
-        #expect(plan.modules.count == 2)
-        for module in plan.modules {
-            #expect(package.contains(module.frame))
-            #expect(!module.frame.intersects(plan.die), "memory sits beside the die, not on it")
-            check(module, count: ChipFloorplan.memoryColumns * ChipFloorplan.memoryRows)
-        }
-        #expect(plan.memoryCells.count == 40)
-        // A module fills from the bottom.
-        #expect(plan.modules[0].cells[0].minY > plan.modules[0].cells.last!.minY)
+        let intel = plan(performance: 8, gpu: 1)
+        #expect(intel.clusters.count == 1)
+        check(intel.clusters[0].block, count: 8)
+        #expect(intel.clusters[0].block.frame.height > 150)
     }
 
     @Test("the memory cells fill with app, then wired, then compressed")

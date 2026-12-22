@@ -223,6 +223,7 @@ struct SettingsRootView: View {
                             .accessibilityHidden(true)
                     }
                     Button {
+                        if tab != item { Haptics.tick() }
                         tab = item
                     } label: {
                         HStack(spacing: Design.Space.s) {
@@ -277,7 +278,11 @@ struct SettingsRootView: View {
     }
 
     private var windowWidth: CGFloat { SettingsRootView.windowSize.width }
-    private var windowHeight: CGFloat { SettingsRootView.windowSize.height }
+    /// `MUSTATS_RENDER_HEIGHT=1800` renders a whole pane, scrolled out.
+    private var windowHeight: CGFloat {
+        ProcessInfo.processInfo.environment["MUSTATS_RENDER_HEIGHT"].flatMap(Double.init).map { CGFloat($0) }
+            ?? SettingsRootView.windowSize.height
+    }
     private static let sidebarWidth: CGFloat = 184
 
     @ViewBuilder

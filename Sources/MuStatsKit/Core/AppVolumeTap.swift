@@ -74,9 +74,10 @@ final class AudioListener {
     private let block: AudioObjectPropertyListenerBlock
 
     init?(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector,
+          scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal,
           handler: @escaping @MainActor () -> Void) {
         self.object = object
-        self.address = AudioHAL.address(selector)
+        self.address = AudioHAL.address(selector, scope: scope)
         self.block = { _, _ in MainActor.assumeIsolated { handler() } }
         guard AudioObjectAddPropertyListenerBlock(object, &address, DispatchQueue.main, block) == noErr else {
             return nil

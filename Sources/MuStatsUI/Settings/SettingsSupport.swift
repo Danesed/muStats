@@ -95,7 +95,11 @@ extension SettingsStore {
     /// revision bump and the debounced save can never be bypassed by a control.
     func binding<Value>(_ keyPath: WritableKeyPath<MuStatsKit.Settings, Value>) -> Binding<Value> {
         Binding(get: { self.settings[keyPath: keyPath] },
-                set: { newValue in self.update { $0[keyPath: keyPath] = newValue } })
+                set: { newValue in
+                    // A switch that takes is felt, as a lever is.
+                    if Value.self == Bool.self { Haptics.tap() }
+                    self.update { $0[keyPath: keyPath] = newValue }
+                })
     }
 
     /// As above, with a hook that runs after the store has accepted the change —

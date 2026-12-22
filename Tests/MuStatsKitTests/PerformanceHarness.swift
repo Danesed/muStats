@@ -102,8 +102,9 @@ enum Benchmark {
 /// change that makes something an order of magnitude worse, which is the failure that
 /// actually reaches users.
 func expectWithinBudget(_ result: BenchmarkResult,
-                        nanoseconds budget: Double,
+                        nanoseconds base: Double,
                         sourceLocation: SourceLocation = #_sourceLocation) {
+    let budget = base * budgetScale
     let measured = result.fastestNanoseconds
     let ratio = measured / budget
     perfLog("\(result.summary) [budget \(BenchmarkResult.describe(budget)), "
@@ -114,6 +115,12 @@ func expectWithinBudget(_ result: BenchmarkResult,
             Comment(rawValue: message),
             sourceLocation: sourceLocation)
 }
+
+/// The budgets were set on Apple silicon. A machine known to be slower says by how
+/// much in `MUSTATS_BUDGET_SCALE`: the Intel runner in CI is a small virtual machine
+/// that took up to 2.6 times as long.
+private let budgetScale = ProcessInfo.processInfo.environment["MUSTATS_BUDGET_SCALE"]
+    .flatMap(Double.init).map { max($0, 1) } ?? 1
 
 /// Benchmarks are only worth running if the numbers are visible, and a passing
 /// `#expect` prints nothing at all.

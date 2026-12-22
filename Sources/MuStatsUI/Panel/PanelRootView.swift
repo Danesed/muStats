@@ -16,6 +16,8 @@ final class PanelLayoutState {
     var focusedModule: PanelModule?
     var isPanelVisible = false
     var selectedTab: PanelTab?
+    /// The Tools tab shows the list to choose and order the tools from, not the tools.
+    var arrangesTools = false
     var requestedModule: PanelModule?
     /// What the reader missed since the panel was last closed, worked out once as it
     /// opens and held for as long as it stays open.
@@ -96,9 +98,9 @@ public struct PanelRootView: View {
                             .padding(.top, Design.Space.s)
                         } else if shownTab == .tools {
                             PanelTools(settings: settings, powerTools: powerTools,
-                                       sampleFans: powerTools == nil ? PanelTools.renderSample : nil,
-                                       live: layout?.isPanelVisible ?? true)
-                                .panelCard()
+                                       sampleFans: powerTools == nil ? ToolSamples.fans : nil,
+                                       live: layout?.isPanelVisible ?? true,
+                                       isArranging: arrangesTools)
                                 .padding(.top, Design.Space.s)
                         } else {
                             let captionColumnWidth = captionColumnWidth
@@ -174,11 +176,17 @@ public struct PanelRootView: View {
 
     @Environment(\.panelActions) private var actions
     @State private var pickedTab: PanelTab?
+    @State private var pickedArranging = ProcessInfo.processInfo.environment["MUSTATS_RENDER_ARRANGE"] != nil
     @Environment(\.panelInitialTab) private var initialTab
     @Environment(\.panelRecap) private var renderedRecap
 
     private var tab: Binding<PanelTab> {
         Binding(get: { layout?.selectedTab ?? pickedTab ?? initialTab }, set: selectTab)
+    }
+
+    private var arrangesTools: Binding<Bool> {
+        Binding(get: { layout?.arrangesTools ?? pickedArranging },
+                set: { if let layout { layout.arrangesTools = $0 } else { pickedArranging = $0 } })
     }
 
     private func selectTab(_ tab: PanelTab) {
@@ -274,6 +282,7 @@ public struct PanelRootView: View {
             .dropDestination(for: String.self) { items, _ in
                 guard let raw = items.first, let dragged = PanelModule(rawValue: raw),
                       dragged != module else { return false }
+                Haptics.thud()
                 withAnimation(Design.Motion.respectingAccessibility(Design.Motion.disclosure)) {
                     settings.update { s in
                         s.panel.moduleOrder = s.panel.moduleOrder(moving: dragged, before: module)
@@ -425,6 +434,11 @@ extension View {
     /// A raised pane inside the panel: a faint fill, a hairline rim and a lit top
     /// edge, which is how macOS 26 sets groups apart inside glass.
     func panelCard() -> some View {
+        cardSurface().padding(.horizontal, Design.Space.s)
+    }
+
+    /// The pane alone, for cards that sit side by side.
+    func cardSurface() -> some View {
         background(
             RoundedRectangle(cornerRadius: Design.Radius.card + 2, style: .continuous)
                 .fill(Design.Palette.cardFill)
@@ -433,7 +447,6 @@ extension View {
                         .strokeBorder(Design.Palette.cardRim, lineWidth: Design.Space.hairline)
                 )
         )
-        .padding(.horizontal, Design.Space.s)
     }
 }
 
@@ -573,6 +586,7 @@ struct PanelTabSelector: View {
             ForEach(tabs, id: \.self) { tab in
                 let selected = tab == selection
                 Button {
+                    if !selected { Haptics.tick() }
                     withAnimation(Design.Motion.respectingAccessibility(Design.Motion.selection)) {
                         selection = tab
                     }

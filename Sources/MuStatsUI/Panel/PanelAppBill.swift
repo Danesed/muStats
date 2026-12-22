@@ -102,6 +102,7 @@ struct PanelAppBill: View {
                     .lineLimit(1)
                     .fixedSize()
             }
+            if let cores = app.cores { PanelCoreBadge(cores: cores) }
             Spacer(minLength: Design.Space.xs)
             ForEach(AppBillColumn.allCases, id: \.self) { item in
                 Text(value(app, item))
@@ -127,7 +128,8 @@ struct PanelAppBill: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(app.name)
         .accessibilityValue(AppBillColumn.allCases.map { "\($0.title) \(value(app, $0))" }.joined(separator: ", ")
-                            + (demoted ? ", " + String(localized: String.LocalizationValue(ProcessActionCopy.markerTitle())) : ""))
+                            + (demoted ? ", " + String(localized: String.LocalizationValue(ProcessActionCopy.markerTitle())) : "")
+                            + (app.cores.map { ", " + PanelCoreBadge.explanation($0) } ?? ""))
     }
 
     private func value(_ app: AppUsage, _ column: AppBillColumn) -> String {

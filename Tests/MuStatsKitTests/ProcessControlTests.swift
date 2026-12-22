@@ -277,15 +277,16 @@ struct ProcessControlTests {
 
     @Test("the label says cores only where there are cores to move to")
     func labels() {
-        #expect(ProcessActionCopy.demoteTitle(appleSilicon: true) == "Move to Efficiency Cores")
-        #expect(ProcessActionCopy.demoteTitle(appleSilicon: false) == "Background Priority")
-        #expect(ProcessActionCopy.restoreTitle == "Restore Priority")
-        #expect(ProcessActionCopy.markerTitle(appleSilicon: true) == "On efficiency cores")
-        #expect(ProcessActionCopy.markerTitle(appleSilicon: false) == "At background priority")
-        #if arch(arm64)
-        #expect(EfficiencyCores.isAppleSilicon)
-        #else
-        #expect(!EfficiencyCores.isAppleSilicon)
+        #expect(ProcessActionCopy.demoteTitle(cores: true) == "Move to Efficiency Cores")
+        #expect(ProcessActionCopy.demoteTitle(cores: false) == "Background Priority")
+        #expect(ProcessActionCopy.alwaysTitle(cores: true) == "Always on Efficiency Cores")
+        #expect(ProcessActionCopy.alwaysTitle(cores: false) == "Always at Background Priority")
+        #expect(ProcessActionCopy.restoreTitle(cores: true) == "Back to All Cores")
+        #expect(ProcessActionCopy.restoreTitle(cores: false) == "Restore Priority")
+        #expect(ProcessActionCopy.markerTitle(cores: true) == "On efficiency cores")
+        #expect(ProcessActionCopy.markerTitle(cores: false) == "At background priority")
+        #if !arch(arm64)
+        #expect(!EfficiencyCores.hasEfficiencyCores)
         #endif
     }
 

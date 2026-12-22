@@ -82,12 +82,12 @@ public final class SystemInfoCollector: MetricSource {
               let bootTime = bootTime()
         else { return nil }
 
-        // perflevel0 is the fastest cluster and perflevel1 the slowest; both keys are
-        // absent on Intel, where the whole package is one performance level. Reporting
-        // 0/0 there is honest — the split does not exist — rather than guessed.
-        let performanceCores = sysctlInt("hw.perflevel0.logicalcpu")
-        let efficiencyCores = sysctlInt("hw.perflevel1.logicalcpu")
-        let hasClusters = performanceCores != nil && efficiencyCores != nil
+        // perflevel0 is the fastest kind of core and the last level the slowest, with one
+        // between them on an M6. The keys are absent on Intel, where the whole package is
+        // one level: zeros there are honest, since the split does not exist.
+        let levels = sysctlInt("hw.nperflevels") ?? 1
+        let cores = (0..<max(levels, 0)).compactMap { sysctlInt("hw.perflevel\($0).logicalcpu") }
+        let hasClusters = (2...3).contains(levels) && cores.count == levels
 
         let version = ProcessInfo.processInfo.operatingSystemVersion
 
@@ -104,8 +104,9 @@ public final class SystemInfoCollector: MetricSource {
             bootTime: bootTime,
             physicalCores: physicalCores,
             logicalCores: logicalCores,
-            performanceCores: hasClusters ? performanceCores! : 0,
-            efficiencyCores: hasClusters ? efficiencyCores! : 0,
+            performanceCores: hasClusters ? cores[0] : 0,
+            middleCores: hasClusters && levels == 3 ? cores[1] : 0,
+            efficiencyCores: hasClusters ? cores[levels - 1] : 0,
             totalMemoryBytes: memoryBytes,
             isAppleSilicon: (sysctlInt("hw.optional.arm64") ?? 0) == 1,
             gpuCoreCount: gpuCoreCount()
@@ -126,7 +127,7 @@ public final class SystemInfoCollector: MetricSource {
 
     // MARK: sysctl
 
-    private static func sysctlString(_ name: String) -> String? {
+    static func sysctlString(_ name: String) -> String? {
         var size = 0
         guard sysctlbyname(name, nil, &size, nil, 0) == 0, size > 1 else { return nil }
         var buffer = [CChar](repeating: 0, count: size)

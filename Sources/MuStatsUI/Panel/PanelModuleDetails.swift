@@ -112,47 +112,60 @@ extension PanelModuleView {
         }
     }
 
+    private struct CoreCluster: Identifiable {
+        var id: CoreKind
+        var label: String
+        var loads: [CPULoad]
+        var busy: Double?
+    }
+
+    /// The kinds of core this Mac has, the slowest first as the kernel numbers them.
+    /// Empty when the kinds are not known, or when there is only one.
+    private func clusters(_ cpu: CPUSnapshot) -> [CoreCluster] {
+        guard cpu.coreKinds.count == cpu.perCore.count else { return [] }
+        let busy: [(CoreKind, Double?)] = [(.efficiency, cpu.efficiencyBusy), (.middle, cpu.middleBusy),
+                                           (.performance, cpu.performanceBusy)]
+        let found = busy.compactMap { kind, busy -> CoreCluster? in
+            let loads = zip(cpu.perCore, cpu.coreKinds).compactMap { $0.1 == kind ? $0.0 : nil }
+            guard !loads.isEmpty, let tier = kind.tier() else { return nil }
+            return CoreCluster(id: kind, label: "\(loads.count) " + String(localized: .init(tier.coresLabel)),
+                               loads: loads, busy: busy)
+        }
+        return found.count > 1 ? found : []
+    }
+
     @ViewBuilder
     private func coreClusters(_ cpu: CPUSnapshot) -> some View {
-        let efficiency = cores(cpu, of: .efficiency)
-        let performance = cores(cpu, of: .performance)
-        if efficiency.isEmpty || performance.isEmpty {
+        let clusters = clusters(cpu)
+        let widest = clusters.map(\.loads.count).max() ?? 0
+        if clusters.isEmpty {
             if !cpu.perCore.isEmpty {
-                PanelCoreRow(label: "\(cpu.perCore.count) cores", loads: cpu.perCore,
+                PanelCoreRow(label: String(localized: "\(cpu.perCore.count) cores"), loads: cpu.perCore,
                              busy: cpu.total.busy, tint: tint,
                              slotWidth: PanelCoreRow.slotWidth(sharedAcross: cpu.perCore.count))
             }
-        } else if PanelCoreRow.fitsSideBySide(widestCluster: max(efficiency.count, performance.count)) {
+        } else if clusters.count == 2, PanelCoreRow.fitsSideBySide(widestCluster: widest) {
             // One line for both clusters while they fit: the strip is the shape of
             // the machine, and a second row added height without adding a reading.
             HStack(spacing: Design.Space.m) {
-                PanelCoreRow(label: "\(efficiency.count) E-cores", loads: efficiency,
-                             busy: cpu.efficiencyBusy, tint: tint,
-                             labelWidth: PanelCoreRow.compactLabelWidth,
-                             trailingSpacer: false)
+                coreRow(clusters[0])
                 Spacer(minLength: Design.Space.m)
-                PanelCoreRow(label: "\(performance.count) P-cores", loads: performance,
-                             busy: cpu.performanceBusy, tint: tint,
-                             labelWidth: PanelCoreRow.compactLabelWidth,
-                             trailingSpacer: false)
+                coreRow(clusters[1])
             }
         } else {
-            let widest = max(efficiency.count, performance.count)
             let slot = PanelCoreRow.slotWidth(sharedAcross: widest)
             VStack(alignment: .leading, spacing: Design.Space.xs) {
-                PanelCoreRow(label: "\(efficiency.count) E-cores", loads: efficiency,
-                             busy: cpu.efficiencyBusy, tint: tint, slotWidth: slot,
-                             stripWidth: CGFloat(widest) * slot)
-                PanelCoreRow(label: "\(performance.count) P-cores", loads: performance,
-                             busy: cpu.performanceBusy, tint: tint, slotWidth: slot,
-                             stripWidth: CGFloat(widest) * slot)
+                ForEach(clusters) { cluster in
+                    PanelCoreRow(label: cluster.label, loads: cluster.loads, busy: cluster.busy, tint: tint,
+                                 slotWidth: slot, stripWidth: CGFloat(widest) * slot)
+                }
             }
         }
     }
 
-    private func cores(_ cpu: CPUSnapshot, of kind: CoreKind) -> [CPULoad] {
-        guard cpu.coreKinds.count == cpu.perCore.count else { return [] }
-        return zip(cpu.perCore, cpu.coreKinds).compactMap { $0.1 == kind ? $0.0 : nil }
+    private func coreRow(_ cluster: CoreCluster) -> PanelCoreRow {
+        PanelCoreRow(label: cluster.label, loads: cluster.loads, busy: cluster.busy, tint: tint,
+                     labelWidth: PanelCoreRow.compactLabelWidth, trailingSpacer: false)
     }
 
     // MARK: Memory
@@ -273,7 +286,8 @@ extension PanelModuleView {
                     ForEach(Array(ranked)) { app in
                         let amount = measure(app)
                         actionableRow(ProcessSubject(app: app, owner: owners[app.leaderPID]), origin: title,
-                                      count: app.processCount, value: value(app), fill: amount / top,
+                                      count: app.processCount, cores: app.cores,
+                                      value: value(app), fill: amount / top,
                                       share: showsShare && whole > 0 ? formatter.percent(amount / whole) : nil) {
                             PanelAppIconView(icon: PanelAppIcon.icon(forApp: app))
                         }
@@ -925,12 +939,12 @@ extension PanelModuleView {
     /// A culprit row with its actions: the menu, the icon that opens it under the
     /// pointer, and the line that reports what an action did.
     private func actionableRow<Icon: View>(_ subject: ProcessSubject, origin title: String, count: Int,
-                                           value: String, fill: Double?, share: String?,
+                                           cores: CoreUse? = nil, value: String, fill: Double?, share: String?,
                                            @ViewBuilder icon: @escaping () -> Icon) -> some View {
         let origin = origin(title)
         return PanelProcessRow(subject: subject, origin: origin,
                                activityMonitorTab: module.activityMonitorTab) { hovering, demoted in
-            culpritRow(name: subject.name, count: count, value: value, fill: fill, share: share,
+            culpritRow(name: subject.name, count: count, cores: cores, value: value, fill: fill, share: share,
                        demoted: demoted) {
                 PanelProcessIconSlot(subject: subject, origin: origin,
                                      activityMonitorTab: module.activityMonitorTab,
@@ -941,7 +955,7 @@ extension PanelModuleView {
 
     /// A row as a gauge: it fills to `fill`, so how much one entry dominates is a
     /// length before it is a number.
-    private func culpritRow<Icon: View>(name: String, count: Int, value: String, fill: Double?,
+    private func culpritRow<Icon: View>(name: String, count: Int, cores: CoreUse? = nil, value: String, fill: Double?,
                                         share: String?, demoted: Bool = false,
                                         @ViewBuilder icon: () -> Icon) -> some View {
         HStack(spacing: Design.Space.s) {
@@ -959,6 +973,7 @@ extension PanelModuleView {
                     .lineLimit(1)
                     .fixedSize()
             }
+            if let cores { PanelCoreBadge(cores: cores) }
             Spacer(minLength: Design.Space.m)
             if let share {
                 Text(share)

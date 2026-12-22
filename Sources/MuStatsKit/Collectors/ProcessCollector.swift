@@ -32,6 +32,10 @@ public final class ProcessCollector: MetricSource {
         var diskWrite: UInt64
         /// Nanojoules the kernel has charged the process since it started.
         var energy: UInt64
+        /// Processor time, all of it and the part on the performance cores. Both from
+        /// the same call, so their ratio needs no unit.
+        var coreTime: UInt64
+        var performanceTime: UInt64
         var hasIO: Bool
         var seenAt: UInt64
         /// Index into `apps` of the app this process belongs to. Resolved once, from
@@ -59,6 +63,8 @@ public final class ProcessCollector: MetricSource {
         var memoryBytes: UInt64 = 0
         var watts = 0.0
         var hasWatts = false
+        var coreTime = 0.0
+        var performanceTime = 0.0
         var leaderPID: pid_t = 0
         var leaderCPU = -1.0
     }
@@ -73,6 +79,11 @@ public final class ProcessCollector: MetricSource {
     private var candidates: [Candidate] = []
     /// Every app or plain executable seen, by the path that identifies it.
     private var apps: [(path: String, name: String)] = []
+    /// Where each of `apps` has been running, same index. Time on the cores fades by
+    /// half with every sample, so the answer is the last few seconds and not one burst.
+    private var coreUses: [(performance: Double, total: Double, use: CoreUse?)] = []
+    /// Two kinds of core to tell apart. False on Intel and in a virtual machine.
+    private let hasTwoCoreKinds = sysctlInt("hw.nperflevels") == 2
     private var appIndex: [String: Int32] = [:]
     private var appTotals: [AppTotal] = []
     /// μStats itself. Counted in the totals but never listed: opening the panel is what
@@ -96,6 +107,7 @@ public final class ProcessCollector: MetricSource {
         candidates.reserveCapacity(1024)
         baselines.removeAll(keepingCapacity: true)
         apps.removeAll(keepingCapacity: true)
+        coreUses.removeAll(keepingCapacity: true)
         appIndex.removeAll(keepingCapacity: true)
         generation = 0
         threadZoneReadable = true
@@ -112,6 +124,7 @@ public final class ProcessCollector: MetricSource {
         ownPIDBuffer = []
         candidates = []
         apps = []
+        coreUses = []
         appIndex = [:]
         appTotals = []
         pathBuffer = []
@@ -188,6 +201,9 @@ public final class ProcessCollector: MetricSource {
             var diskRead = previous?.diskRead ?? 0
             var diskWrite = previous?.diskWrite ?? 0
             var energy = previous?.energy ?? 0
+            var coreTime = previous?.coreTime ?? 0
+            var performanceTime = previous?.performanceTime ?? 0
+            var ran = (performance: 0.0, total: 0.0)
             var hasIO = previous?.hasIO ?? false
             var usage = rusage_info_v6()
             // V6 rather than V4 for `ri_energy_nj`: the same call and the same copy,
@@ -213,6 +229,13 @@ public final class ProcessCollector: MetricSource {
                         watts = Double(usage.ri_energy_nj - energy) / context.elapsed / 1_000_000_000
                     }
                 }
+                let time = usage.ri_user_time &+ usage.ri_system_time
+                let onPerformance = usage.ri_user_ptime &+ usage.ri_system_ptime
+                if hasIO, !rebaselining, time >= coreTime, onPerformance >= performanceTime {
+                    ran = (Double(onPerformance - performanceTime), Double(time - coreTime))
+                }
+                coreTime = time
+                performanceTime = onPerformance
                 diskRead = usage.ri_diskio_bytesread
                 diskWrite = usage.ri_diskio_byteswritten
                 energy = usage.ri_energy_nj
@@ -220,10 +243,11 @@ public final class ProcessCollector: MetricSource {
             }
             let app = previous.flatMap { $0.app >= 0 ? $0.app : nil } ?? resolveApp(pid)
             baselines[pid] = Baseline(cpuTime: cpuTime, diskRead: diskRead, diskWrite: diskWrite,
-                                      energy: energy, hasIO: hasIO, seenAt: generation, app: app)
+                                      energy: energy, coreTime: coreTime, performanceTime: performanceTime,
+                                      hasIO: hasIO, seenAt: generation, app: app)
             candidates.append(Candidate(pid: pid, cpuPercent: percent, memoryBytes: memoryBytes,
                                         watts: watts, readRate: readRate, writeRate: writeRate))
-            total(app: app, pid: pid, cpuPercent: percent, memoryBytes: memoryBytes, watts: watts)
+            total(app: app, pid: pid, cpuPercent: percent, memoryBytes: memoryBytes, watts: watts, ran: ran)
         }
 
         // Without this the dictionary would accumulate an entry for every process the
@@ -326,7 +350,8 @@ public final class ProcessCollector: MetricSource {
         return index
     }
 
-    private func total(app: Int32, pid: pid_t, cpuPercent: Double, memoryBytes: UInt64, watts: Double?) {
+    private func total(app: Int32, pid: pid_t, cpuPercent: Double, memoryBytes: UInt64, watts: Double?,
+                       ran: (performance: Double, total: Double)) {
         let index = Int(app)
         if appTotals.count <= index {
             appTotals.append(contentsOf: repeatElement(AppTotal(), count: index + 1 - appTotals.count))
@@ -334,6 +359,8 @@ public final class ProcessCollector: MetricSource {
         appTotals[index].processCount += 1
         appTotals[index].cpuPercent += cpuPercent
         appTotals[index].memoryBytes += memoryBytes
+        appTotals[index].performanceTime += ran.performance
+        appTotals[index].coreTime += ran.total
         if let watts {
             appTotals[index].watts += watts
             appTotals[index].hasWatts = true
@@ -349,6 +376,7 @@ public final class ProcessCollector: MetricSource {
     /// its leaders.
     private func leadingApps() -> [AppUsage] {
         let live = appTotals.indices.filter { appTotals[$0].processCount > 0 }
+        if hasTwoCoreKinds { followCores() }
         var picked = Set<Int>()
         func take(_ areInOrder: (AppTotal, AppTotal) -> Bool) {
             picked.formUnion(live.sorted { areInOrder(appTotals[$0], appTotals[$1]) }.prefix(Self.appLimit))
@@ -362,14 +390,30 @@ public final class ProcessCollector: MetricSource {
                             processCount: total.processCount, cpuPercent: total.cpuPercent,
                             memoryBytes: total.memoryBytes,
                             watts: total.hasWatts ? total.watts : nil,
-                            leaderPID: total.leaderPID)
+                            leaderPID: total.leaderPID,
+                            cores: hasTwoCoreKinds ? coreUses[index].use : nil)
         }.sorted { ($0.cpuPercent, $0.memoryBytes) > ($1.cpuPercent, $1.memoryBytes) }
+    }
+
+    /// Adds this sample's time on each kind of core to every app's recent past.
+    private func followCores() {
+        if coreUses.count < appTotals.count {
+            coreUses.append(contentsOf: repeatElement((0, 0, nil), count: appTotals.count - coreUses.count))
+        }
+        for index in appTotals.indices where appTotals[index].coreTime > 0 {
+            let past = coreUses[index]
+            let performance = past.performance / 2 + appTotals[index].performanceTime
+            let total = past.total / 2 + appTotals[index].coreTime
+            coreUses[index] = (performance, total,
+                               CoreUse.next(after: past.use, performance: performance, total: total))
+        }
     }
 
     /// Start the app table again. Every live pid re-resolves on the next sample.
     private func forgetApps() {
         apps.removeAll(keepingCapacity: true)
         appIndex.removeAll(keepingCapacity: true)
+        coreUses.removeAll(keepingCapacity: true)
         for pid in baselines.keys { baselines[pid]?.app = -1 }
     }
 

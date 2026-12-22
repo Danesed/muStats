@@ -75,6 +75,19 @@ public enum PanelSelfCheck {
             note(await settle("\(name) tab", controller, anchor, screen))
         }
 
+        // Choosing the tools, then with fewer of them, then with none, which is the list again.
+        controller.layout?.selectedTab = .tools
+        controller.layout?.arrangesTools = true
+        note(await settle("choosing the tools", controller, anchor, screen))
+        controller.layout?.arrangesTools = false
+        settings.update { $0.panel.hiddenTools = [.keepAwake, .sound] }
+        note(await settle("tools with two hidden", controller, anchor, screen))
+        settings.update { $0.panel.hiddenTools = Set(PanelTool.allCases) }
+        note(await settle("every tool hidden", controller, anchor, screen))
+        settings.update { $0.panel.hiddenTools = [] }
+        controller.layout?.selectedTab = .now
+        note(await settle("back to now", controller, anchor, screen))
+
         // The rows change while the panel is shut: the height measured at the next
         // opening is the one from before, unless the panel is measured again.
         controller.hide()

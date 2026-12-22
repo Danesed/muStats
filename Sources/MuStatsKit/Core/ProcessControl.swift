@@ -205,6 +205,17 @@ public enum ProcessTable {
         }
     }
 
+    /// The members of several apps, in one pass over the process list.
+    public static func members(ofGroups paths: Set<String>) -> [String: [ProcessFacts]] {
+        var found: [String: [ProcessFacts]] = [:]
+        for facts in allPIDs().compactMap(ProcessFacts.of) {
+            guard let executable = facts.path else { continue }
+            let group = AppUsage.identity(forExecutable: executable).path
+            if paths.contains(group) { found[group, default: []].append(facts) }
+        }
+        return found
+    }
+
     /// The live processes started, at any remove, by one of `roots`.
     public static func descendants(of roots: Set<Int32>) -> [ProcessFacts] {
         guard !roots.isEmpty else { return [] }

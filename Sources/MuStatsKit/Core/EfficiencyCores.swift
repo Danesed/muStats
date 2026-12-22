@@ -67,15 +67,9 @@ public final class EfficiencyCores {
         public var refused: Int32?
     }
 
-    /// Whether "background" means the E-cores here. Intel has no such cores, and the
-    /// same call is background CPU and disk priority there, so the words differ.
-    public nonisolated static var isAppleSilicon: Bool {
-        #if arch(arm64)
-        return true
-        #else
-        return false
-        #endif
-    }
+    /// Whether "background" means the E-cores here. Intel has none, and neither has an
+    /// M5 Pro or Max; the same call is a background priority there, so the words differ.
+    public nonisolated static var hasEfficiencyCores: Bool { CoreTiers.current.hasEfficiencyCores }
 
     public private(set) var entries: [Entry] = []
 

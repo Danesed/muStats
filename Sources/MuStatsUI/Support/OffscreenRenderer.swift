@@ -135,7 +135,7 @@ public enum OffscreenRenderer {
         // `MUSTATS_RENDER_LID=1` renders keep awake as held with the lid closed, which
         // only the helper can report and no setting stands in for.
         let lidHeld = ProcessInfo.processInfo.environment["MUSTATS_RENDER_LID"] != nil
-        var model = MenuBarRenderModel(snapshot: request.scenario.snapshot,
+        let model = MenuBarRenderModel(snapshot: request.scenario.snapshot,
                                        history: request.scenario.history,
                                        settings: settings,
                                        isStale: false,
@@ -316,7 +316,8 @@ private struct PanelPreviewHost: View {
             // `MUSTATS_RENDER_PROCESS=confirm:Xcode,demoted:Music` renders a row's note
             // or its efficiency marker; see `PanelProcessRender`.
             .environment(\.processActions,
-                         PanelProcessRender.actions(apps: request.scenario.snapshot.processes.value?.apps ?? []))
+                         PanelProcessRender.actions(apps: request.scenario.snapshot.processes.value?.apps ?? [],
+                                                    settings: PreviewEngine.store(request)))
             .floatingSurface(in: RoundedRectangle(cornerRadius: Design.Radius.panel,
                                                   style: .continuous))
             .clipShape(RoundedRectangle(cornerRadius: Design.Radius.panel, style: .continuous))
@@ -358,7 +359,8 @@ enum PreviewEngine {
             .appendingPathComponent("MuStatsRender-\(UUID().uuidString)")
         let store = SettingsStore(directory: directory)
         store.update { $0 = request.settings }
-        // `MUSTATS_RENDER_CHIP=1` adds the Chip tab to a render of another tab.
+        // `MUSTATS_RENDER_CHIP=1`, or the name of a chip, adds the Chip tab to a render
+        // of another tab.
         if ProcessInfo.processInfo.environment["MUSTATS_RENDER_TAB"] == "chip"
             || ProcessInfo.processInfo.environment["MUSTATS_RENDER_CHIP"] != nil {
             store.update { $0.panel.showsLiveChip = true }
@@ -375,10 +377,15 @@ enum PreviewEngine {
     /// the menu bar render, which builds its model from settings and has no store.
     static func applyToolEnvironment(to settings: inout MuStatsKit.Settings) {
         // `MUSTATS_RENDER_AWAKE=83` renders a keep-awake session with 83 minutes left;
-        // `always` renders one with no end.
+        // `always` renders one with no end, and `app:Xcode` one that waits for that app.
         if let awake = ProcessInfo.processInfo.environment["MUSTATS_RENDER_AWAKE"] {
-            settings.general.keepAwake = true
-            settings.general.keepAwakeUntil = Double(awake).map { Date().addingTimeInterval($0 * 60) }
+            if awake.hasPrefix("app:") {
+                let nobody = ProcessIdentity(pid: 2, startSeconds: 1, startMicroseconds: 0)
+                settings.general.keepAwakeSession = .whileRunning(AwaitedProcess(name: String(awake.dropFirst(4)),
+                                                                                 identity: nobody))
+            } else {
+                settings.general.keepAwakeSession = Double(awake).map { .until(Date().addingTimeInterval($0 * 60)) } ?? .always
+            }
         }
         // `MUSTATS_RENDER_FANS=1` renders the fans held at 40%; a number from 1 to
         // 100 renders that share.
@@ -399,7 +406,9 @@ enum PreviewEngine {
         let key = cacheKey(request)
         if let existing = engineCache[key] { return existing }
         let engine = MetricsEngine(settingsStore: store(request))
-        engine.loadFixture(snapshot: request.scenario.snapshot,
+        // `MUSTATS_RENDER_CHIP="M5 Max"` renders the Mac that has that chip.
+        let snapshot = request.scenario.snapshot
+        engine.loadFixture(snapshot: ChipFixture.rendered?.applied(to: snapshot) ?? snapshot,
                            history: request.withoutHistory ? MetricHistory() : request.scenario.history,
                            dayHistory: request.withoutHistory ? MinuteHistory()
                                : request.scenario.dayHistory(collectedMinutes: request.collectedMinutes),

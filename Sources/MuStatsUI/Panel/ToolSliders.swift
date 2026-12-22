@@ -2,18 +2,6 @@ import SwiftUI
 import AppKit
 import MuStatsKit
 
-// MARK: - Haptics
-
-/// The trackpad's answer to a lever, on a Mac with a Force Touch trackpad and
-/// nothing on any other: a light tick at every stop and a firmer one at the two
-/// ends, so Off, Always, Auto and Max are felt as much as seen.
-enum Haptics {
-    static func stop(atEnd: Bool) {
-        NSHapticFeedbackManager.defaultPerformer.perform(atEnd ? .levelChange : .alignment,
-                                                         performanceTime: .now)
-    }
-}
-
 // MARK: - Slider
 
 /// A lever in a slot with a printed scale under it, the way a wind-up wall timer or
@@ -30,8 +18,9 @@ enum Haptics {
 /// At rest the lever sits at `position`, which may fall between stops: that is how
 /// the keep-awake countdown walks it back down the scale as the time runs out.
 struct StopSlider: View {
-    /// Which end of the slot is cut off from the run.
-    enum Pocket { case leading, trailing }
+    /// Which end of the slot is cut off from the run. None where every stop is a point on
+    /// the scale.
+    enum Pocket { case leading, trailing, none }
 
     let count: Int
     let position: Double
@@ -40,6 +29,11 @@ struct StopSlider: View {
     /// division between two named ones.
     var marks: [String?] = []
     var pocket: Pocket = .trailing
+    /// A lever with many stops and no words shows only some of its ticks.
+    var tickEvery = 1
+    /// False while something that is not on the scale decides: the lever waits where it is,
+    /// with no colour behind it and no word printed darker, and still takes a finger.
+    var decides = true
     /// The scale's lettering: the smallest tier in the panel, a step up in Settings,
     /// where everything around it is larger.
     var markFont: Font = Design.Text.micro
@@ -79,6 +73,7 @@ struct StopSlider: View {
     }
     /// The stop the lever is resting on, if it is on one: its word is printed darker.
     private var restingStop: Int? {
+        guard decides || dragIndex != nil || released != nil else { return nil }
         let nearest = shown.rounded()
         return abs(shown - nearest) < 0.02 ? Int(nearest) : nil
     }
@@ -99,18 +94,22 @@ struct StopSlider: View {
                 slotShape
                     .fill(Design.Palette.track)
                     .frame(height: Self.leverHeight)
-                ScaleSlot(shown: shown, last: last, pocket: pocket,
-                          cap: Self.cap, thickness: Self.slot, filled: true)
-                    .fill(isEnabled ? Design.Palette.accent : Design.Palette.tertiaryText)
-                    .frame(height: Self.leverHeight)
+                if decides || dragIndex != nil || released != nil {
+                    ScaleSlot(shown: shown, last: last, pocket: pocket,
+                              cap: Self.cap, thickness: Self.slot, filled: true)
+                        .fill(isEnabled ? Design.Palette.accent : Design.Palette.tertiaryText)
+                        .frame(height: Self.leverHeight)
+                }
 
                 ForEach(0..<count, id: \.self) { stop in
                     let x = Self.cap + usable * Double(stop) / Double(last)
                     let named = stop < marks.count && marks[stop] != nil
-                    Rectangle()
-                        .fill(Design.Palette.tertiaryText)
-                        .frame(width: 1, height: named || marks.isEmpty ? 5 : 3)
-                        .offset(x: x - 0.5, y: Self.tickTop)
+                    if stop % tickEvery == 0 {
+                        Rectangle()
+                            .fill(Design.Palette.tertiaryText)
+                            .frame(width: 1, height: named || marks.isEmpty ? 5 : 3)
+                            .offset(x: x - 0.5, y: Self.tickTop)
+                    }
                     if named, let mark = marks[stop] {
                         // The two end words sit flush with the plate's edges, as on a
                         // printed scale; centred on their ticks they would hang off it.
@@ -163,9 +162,10 @@ struct StopSlider: View {
         .animation(motion, value: shown)
         // The setting has answered: from here the lever follows it again.
         .onChange(of: position) { released = nil }
+        .onChange(of: decides) { released = nil }
         .accessibilityElement()
         .accessibilityLabel(Text(localizing: label))
-        .accessibilityValue(Text(verbatim: valueText(Int(shown.rounded()))))
+        .accessibilityValue(Text(verbatim: decides ? valueText(Int(shown.rounded())) : ""))
         .accessibilityAdjustableAction { direction in
             let current = Int(position.rounded())
             switch direction {
@@ -246,7 +246,7 @@ private struct ScaleSlot: Shape {
         var path = Path()
         if !filled {
             path.addPath(piece(runStart, runEnd))
-            path.addPath(piece(x(pocketStop) - cap, x(pocketStop) + cap))
+            if pocket != .none { path.addPath(piece(x(pocketStop) - cap, x(pocketStop) + cap)) }
             return path
         }
         // Coloured up to the lever. Auto's pocket never is: the fans are not ours
@@ -300,10 +300,11 @@ enum KeepAwakeScale {
         return Double(minutes.count - 1)
     }
 
-    /// What the row says at rest: Off, Always, or the time left to the second,
-    /// "2h 59m 59s", counting from the moment the lever was let go.
+    /// What the row says at rest: Off, Always, the app it waits for, or the time left to
+    /// the second, "2h 59m 59s", counting from the moment the lever was let go.
     static func status(_ general: GeneralSettings, now: Date) -> String {
         guard general.keepAwake else { return String(localized: "Off") }
+        if let process = general.keepAwakeWhile { return String(localized: "Until \(process.name) quits") }
         guard let until = general.keepAwakeUntil else { return String(localized: "Always") }
         return countdown(until.timeIntervalSince(now))
     }
@@ -348,15 +349,10 @@ enum KeepAwakeScale {
         guard stop >= 0, stop < count else { return }
         settings.update { s in
             switch stops[stop] {
-            case 0?:
-                s.general.keepAwake = false
-                s.general.keepAwakeUntil = nil
+            case 0?: s.general.keepAwakeSession = .off
             case let minutes?:
-                s.general.keepAwake = true
-                s.general.keepAwakeUntil = Date().addingTimeInterval(TimeInterval(minutes) * 60)
-            case nil:
-                s.general.keepAwake = true
-                s.general.keepAwakeUntil = nil
+                s.general.keepAwakeSession = .until(Date().addingTimeInterval(TimeInterval(minutes) * 60))
+            case nil: s.general.keepAwakeSession = .always
             }
         }
     }

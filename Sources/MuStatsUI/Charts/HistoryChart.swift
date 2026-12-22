@@ -645,6 +645,7 @@ struct HistoryRangePicker: View {
     private func segment(_ value: HistoryRange, label: String) -> some View {
         let selected = range == value
         return Button {
+            if range != value { Haptics.tick() }
             range = value
         } label: {
             SwiftUI.Text(label)

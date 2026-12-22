@@ -129,7 +129,7 @@ public enum MetricProbe {
         [
             "model        \(s.modelName) (\(s.modelIdentifier))",
             "chip         \(s.chipName)  applesilicon=\(s.isAppleSilicon)",
-            "cores        \(s.logicalCores) logical / \(s.physicalCores) physical  P=\(s.performanceCores) E=\(s.efficiencyCores)",
+            "cores        \(s.logicalCores) logical / \(s.physicalCores) physical  fast=\(s.performanceCores) middle=\(s.middleCores) slow=\(s.efficiencyCores)",
             "gpu cores    \(s.gpuCoreCount.map(String.init) ?? "—")",
             "memory       \(fmt.memory(s.totalMemoryBytes))",
             "os           \(s.osName) \(s.osVersion) (\(s.osBuild))",
@@ -144,10 +144,11 @@ public enum MetricProbe {
             "loadavg      \(String(format: "%.2f %.2f %.2f", s.loadAverage.one, s.loadAverage.five, s.loadAverage.fifteen))",
             "procs        \(s.processCount.map(String.init) ?? "-") processes / \(s.threadCount.map(String.init) ?? "-") threads",
         ]
-        if let p = s.performanceBusy { lines.append("P-cores      \(pct(p))") }
-        if let e = s.efficiencyBusy { lines.append("E-cores      \(pct(e))") }
+        if let p = s.performanceBusy { lines.append("\(CoreTiers.current.fast.coresLabel)      \(pct(p))") }
+        if let m = s.middleBusy, let tier = CoreTiers.current.middle { lines.append("\(tier.coresLabel)      \(pct(m))") }
+        if let e = s.efficiencyBusy { lines.append("\(CoreTiers.current.slow.coresLabel)      \(pct(e))") }
         let cores = s.perCore.enumerated().map { index, load in
-            let kind = index < s.coreKinds.count ? s.coreKinds[index].shortLabel : ""
+            let kind = index < s.coreKinds.count ? s.coreKinds[index].tier()?.letter ?? "" : ""
             return "\(index)\(kind):\(String(format: "%3.0f", load.busy * 100))"
         }
         lines.append("per-core     \(cores.joined(separator: " "))")
