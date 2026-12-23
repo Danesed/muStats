@@ -45,9 +45,8 @@ struct SoundTool: View {
     }
 
     /// The apps turned down or sent somewhere.
-    private var changed: Int {
-        let general = settings.settings.general
-        return Set(general.appVolumes.keys).union(general.appOutputs.keys).count
+    static func changed(_ general: GeneralSettings) -> Int {
+        Set(general.appVolumes.keys).union(general.appOutputs.keys).count
     }
     /// The tool's own switch. Off, it is one line and costs nothing: no list is read,
     /// no listener runs, no app is tapped. The renderer's sample shows it on.
@@ -56,8 +55,13 @@ struct SoundTool: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Design.Space.m) {
             ToolHeader(symbol: PanelTool.sound.symbolName, title: PanelTool.sound.label,
-                       value: isOn ? Self.summary(changed) : String(localized: "Off"), lit: isOn,
-                       action: { settings.update { $0.general.soundByAppEnabled.toggle() } })
+                       value: isOn ? Self.summary(Self.changed(settings.settings.general)) : String(localized: "Off"), lit: isOn,
+                       help: "The sound goes back to normal when you quit μStats.",
+                       action: { settings.update { $0.general.soundByAppEnabled.toggle() } }) {
+                if isOn, Self.changed(settings.settings.general) > 0 {
+                    SmallButton("Reset all") { SoundAppList.reset(settings, sound) }
+                }
+            }
             if isOn {
                 SoundAppList(settings: settings, sound: sound,
                              apps: sample ?? sound?.apps ?? [],
@@ -97,6 +101,7 @@ struct SoundAppList: View {
 
     /// The share under the finger while a lever is held, by bundle identifier.
     @State private var previews: [String: Int] = [:]
+    @Environment(\.toolIsCompact) private var isCompact
 
     private static let iconSize: CGFloat = 16
     private var nameWidth: CGFloat { roomy ? 130 : 88 }
@@ -126,24 +131,24 @@ struct SoundAppList: View {
             if apps.isEmpty {
                 ToolNote(String(localized: "No app is playing sound right now."))
             } else {
-                VStack(alignment: .leading, spacing: Design.Space.xs) {
-                    ForEach(apps) { row($0) }
-                    HStack(spacing: Design.Space.m) {
+                VStack(alignment: .leading, spacing: Design.Space.m) {
+                    ForEach(isCompact ? Array(apps.prefix(3)) : apps) { row($0) }
+                    if roomy { HStack(spacing: Design.Space.m) {
                         Color.clear.frame(width: Self.iconSize + Design.Space.s + nameWidth, height: 1)
                         StopScale(marks: AppVolumeScale.marks, markFont: markFont)
                         Color.clear.frame(width: valueWidth, height: 1)
                         if choosesOutput { Color.clear.frame(width: OutputMenu.width, height: 1) }
-                    }
+                    } }
                 }
             }
             if let name = sound?.failedApp {
                 WarningLine(text: String(localized: "The sound of \(name) could not be changed."))
             }
-            if isChanged {
+            if isChanged, roomy {
                 HStack(alignment: .firstTextBaseline, spacing: Design.Space.m) {
-                    ToolNote(String(localized: "Back to normal when you quit μStats."))
+                    ToolNote(String(localized: "The sound goes back to normal when you quit μStats."))
                     Spacer(minLength: 0)
-                    Button("Reset all") { reset() }
+                    Button("Reset all") { previews = [:]; Self.reset(settings, sound) }
                         .buttonStyle(.plain)
                         .font(roomy ? .callout : Design.Text.caption)
                         .foregroundStyle(Design.Palette.accent)
@@ -162,7 +167,7 @@ struct SoundAppList: View {
     private func row(_ app: AppVolumeController.App) -> some View {
         let set = volumes[app.bundleID] ?? AppVolumeScale.untouched
         let shown = previews[app.bundleID] ?? set
-        return HStack(alignment: .top, spacing: Design.Space.m) {
+        return HStack(spacing: Design.Space.m) {
             HStack(alignment: .center, spacing: Design.Space.s) {
                 Image(nsImage: AppIcons.icon(for: app.bundleID))
                     .resizable()
@@ -170,22 +175,22 @@ struct SoundAppList: View {
                     .frame(width: Self.iconSize, height: Self.iconSize)
                     .opacity(app.isPlaying ? 1 : 0.6)
                     .accessibilityHidden(true)
+                // In line with the badge above, whose centre it shares.
+                    .frame(width: roomy ? Self.iconSize : ToolBadge.side)
                 // An app that is silent now is here because of its lever, and is
                 // set back a tone so the ones making sound are found first.
-                Text(verbatim: app.name)
+                if !isCompact { Text(verbatim: app.name)
                     .font(nameFont)
                     .foregroundStyle(app.isPlaying ? Design.Palette.primaryText : Design.Palette.secondaryText)
                     .lineLimit(1)
                     .truncationMode(.tail)
-                    .frame(width: nameWidth, alignment: .leading)
+                    .frame(width: nameWidth, alignment: .leading) }
             }
-            // The lever's cap is 14 points of the slider's 18: the name and the
-            // reading are centred on the cap, not on the ticks under it.
-            .frame(height: 14)
             StopSlider(count: AppVolumeScale.count,
                        position: AppVolumeScale.position(set),
                        label: app.name,
                        pocket: .leading,
+                       showsTicks: false,
                        valueText: { AppVolumeScale.words(AppVolumeScale.percent($0)) },
                        onPreview: { stop in
                            let share = stop.map(AppVolumeScale.percent)
@@ -194,13 +199,13 @@ struct SoundAppList: View {
                        },
                        onCommit: { commit(AppVolumeScale.percent($0), for: app.bundleID) })
                 .disabled(permission == .denied)
-            Text(verbatim: AppVolumeScale.words(shown))
+            if !isCompact { Text(verbatim: AppVolumeScale.words(shown))
                 .font(valueFont)
                 .foregroundStyle(shown < AppVolumeScale.untouched ? Design.Palette.primaryText
                                                                   : Design.Palette.secondaryText)
                 .lineLimit(1)
-                .frame(width: valueWidth, height: 14, alignment: .trailing)
-            if choosesOutput {
+                .frame(width: valueWidth, alignment: .trailing) }
+            if choosesOutput, !isCompact {
                 OutputMenu(app: app, chosen: chosen[app.bundleID], outputs: outputs, system: systemOutput) {
                     send(app.bundleID, to: $0)
                 }
@@ -256,8 +261,7 @@ struct SoundAppList: View {
         }
     }
 
-    private func reset() {
-        previews = [:]
+    static func reset(_ settings: SettingsStore, _ sound: AppVolumeController?) {
         if let sound {
             sound.resetAll()
         } else {
@@ -308,7 +312,7 @@ private struct OutputMenu: View {
         .menuIndicator(.hidden)
         .fixedSize()
         .help(Text("Plays on \(place)"))
-        .accessibilityLabel(Text("Where \(app.name) plays"))
+        .accessibilityLabel(Text("Output for \(app.name)"))
         .accessibilityValue(Text(verbatim: place))
     }
 
@@ -335,7 +339,7 @@ private extension AudioOutput.Kind {
 /// App icons by bundle identifier, looked up once each: the app if it is running,
 /// its bundle on disk if it is not, the generic application otherwise.
 @MainActor
-private enum AppIcons {
+enum AppIcons {
     private static var cache: [String: NSImage] = [:]
 
     static func icon(for bundleID: String) -> NSImage {

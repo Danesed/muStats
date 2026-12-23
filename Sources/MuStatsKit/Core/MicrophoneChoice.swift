@@ -53,6 +53,10 @@ public final class MicrophoneChoice {
         self.wires = wires
     }
 
+    /// True while an app that is recording has a microphone of its own: that choice is
+    /// the closer one, and undoing it here would be two tools pulling at one cord.
+    @ObservationIgnored var isGiven: () -> Bool = { false }
+
     private var keeps: Bool { settings.settings.general.keepsMacMicrophone }
 
     /// Asked for by every settings change, so it does nothing when there is nothing to do.
@@ -95,7 +99,8 @@ public final class MicrophoneChoice {
         let lidIsClosed = wires.lidIsClosed()
         let headphones = devices.first { $0.kind == .headphones }
         let inUse = devices.first(where: \.isDefault)
-        if let inUse, inUse.kind != .headphones { usual = inUse.uid }
+        let isGiven = isGiven()
+        if !isGiven, let inUse, inUse.kind != .headphones { usual = inUse.uid }
         let instead = Self.instead(devices, usual: usual, lidIsClosed: lidIsClosed)
 
         var now: Offer?
@@ -103,7 +108,7 @@ public final class MicrophoneChoice {
         if now != offer { offer = now }
 
         // Last, since what it changes calls back here.
-        if keeps, let headphones, let inUse {
+        if keeps, !isGiven, let headphones, let inUse {
             if inUse.kind == .headphones, let instead {
                 replaced = inUse.uid
                 choose(instead)

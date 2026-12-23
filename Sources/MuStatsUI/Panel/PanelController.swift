@@ -834,7 +834,7 @@ public final class PanelController: NSObject, NSWindowDelegate {
         // when the app is already trusted for accessibility — this never prompts for a
         // permission.
         if let escape = NSEvent.addLocalMonitorForEvents(matching: [.keyDown], handler: { [weak self] event in
-            guard let self else { return event }
+            guard let self, !ShortcutRecorderField.isListening else { return event }
             switch event.keyCode {
             case Self.escapeKeyCode:
                 Task { @MainActor in self.hide() }

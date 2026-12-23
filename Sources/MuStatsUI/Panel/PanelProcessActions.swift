@@ -112,7 +112,7 @@ enum ProcessActionCopy {
 
     static func blockReason(_ block: ProcessGuard.Block) -> String {
         switch block {
-        case .kernel, .session, .system: return "Part of macOS, left running"
+        case .kernel, .session, .system: return "Part of macOS. μStats does not quit it."
         case .ownProcess: return "This is μStats"
         case .otherUser: return "Belongs to another user"
         }
@@ -395,12 +395,12 @@ final class PanelProcessActions {
         let pids = Set(targets.map(\.identity.pid))
         if !anyway {
             if let front = pidBehindPanel ?? system.frontmostPID(), pids.contains(front) {
-                set(.caution(String(localized: "\(subject.name) is the app in front. It would feel slow.")),
+                set(.caution(String(localized: "\(subject.name) is the active app. It can become slow.")),
                     subject, origin, always: always)
                 return
             }
             if !system.audioPIDs().isDisjoint(with: pids) {
-                set(.caution(String(localized: "\(subject.name) is playing audio, which may stutter.")),
+                set(.caution(String(localized: "\(subject.name) is playing audio. The audio can have interruptions.")),
                     subject, origin, always: always)
                 return
             }
@@ -533,7 +533,7 @@ final class PanelProcessActions {
     static func blockProblem(_ block: ProcessGuard.Block, name: String) -> String {
         switch block {
         case .kernel, .session, .system:
-            return String(localized: "\(name) is part of macOS and is left running.")
+            return String(localized: "\(name) is part of macOS. μStats does not quit it.")
         case .ownProcess:
             return String(localized: "This is μStats.")
         case .otherUser:

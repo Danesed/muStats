@@ -228,13 +228,7 @@ extension PanelModuleView {
                 // and the rest read as fractions of it.
                 let whole = total ?? processes.processes.reduce(0) { $0 + max(measure($1), 0) }
                 VStack(alignment: .leading, spacing: Design.Space.xxs + 1) {
-                    HStack {
-                        PanelSectionLabel(title)
-                        Spacer(minLength: Design.Space.xs)
-                        Text("Bars relative to first process")
-                            .font(Design.Text.micro)
-                            .foregroundStyle(Design.Palette.tertiaryText)
-                    }
+                    PanelSectionLabel(title)
                     ForEach(Array(ranked)) { process in
                         let amount = measure(process)
                         actionableRow(ProcessSubject(process: process), origin: title,
@@ -273,13 +267,7 @@ extension PanelModuleView {
             if let top = ranked.first.map(measure), top > 0 {
                 let whole = total ?? processes.apps.reduce(0) { $0 + max(measure($1), 0) }
                 VStack(alignment: .leading, spacing: Design.Space.xxs + 1) {
-                    HStack {
-                        PanelSectionLabel(title)
-                        Spacer(minLength: Design.Space.xs)
-                        Text("Bars relative to first app")
-                            .font(Design.Text.micro)
-                            .foregroundStyle(Design.Palette.tertiaryText)
-                    }
+                    PanelSectionLabel(title)
                     let owners = Dictionary(processes.processes.compactMap { row in
                         row.userName.map { (row.pid, $0) }
                     }, uniquingKeysWith: { first, _ in first })
@@ -382,14 +370,19 @@ extension PanelModuleView {
                 if shows(.networkLatency) {
                     networkLatency(network)
                 }
-                if shows(.networkHardware) {
-                    networkHardware(network)
-                }
                 if shows(.networkUsage) {
                     networkUsage
                 }
                 if shows(.networkWiFi) {
                     networkWiFi(network)
+                }
+                let hardware = shows(.networkHardware) && hasNetworkHardware(network)
+                let dns = shows(.networkRouter) && !network.dnsServers.isEmpty
+                if hardware || dns {
+                    PanelMore {
+                        if dns { ReadoutRow("DNS", network.dnsServers.joined(separator: " · ")) }
+                        if hardware { networkHardware(network) }
+                    }
                 }
                 if settings.settings.panel.developerToolsShown {
                     PanelListeningPorts(live: layout?.isPanelVisible ?? true)
@@ -419,9 +412,6 @@ extension PanelModuleView {
         if let router = network.routerIPv4 {
             CopyableReadoutRow("Router", router,
                                detail: network.routerPing.value?.averageRTT.map { formatter.milliseconds($0) })
-        }
-        if !network.dnsServers.isEmpty {
-            ReadoutRow("DNS", network.dnsServers.joined(separator: " · "))
         }
     }
 
@@ -454,6 +444,11 @@ extension PanelModuleView {
                                                  internetLoss: network.packetLoss) {
             diagnosisRow(diagnosis, wifi: network.connectionType == .wifi)
         }
+    }
+
+    private func hasNetworkHardware(_ network: NetworkSnapshot) -> Bool {
+        network.interfaces.first { $0.name == network.primaryInterfaceName }
+            .map { $0.ipv6 != nil || !Self.macRows($0).isEmpty } ?? false
     }
 
     @ViewBuilder
@@ -551,23 +546,23 @@ extension PanelModuleView {
             switch diagnosis {
             case .healthy:
                 return ("checkmark.circle.fill", .green,
-                        wifi ? String(localized: "The Wi-Fi and the internet both look healthy.")
-                             : String(localized: "The local network and the internet both look healthy."))
+                        wifi ? String(localized: "The Wi-Fi and the internet work correctly.")
+                             : String(localized: "The local network and the internet work correctly."))
             case .localLink(let rtt, let loss):
                 if loss >= 0.05 {
                     let lost = formatter.percent(loss)
                     return ("wifi.exclamationmark", .orange,
-                            wifi ? String(localized: "The Wi-Fi is the bottleneck: the router loses \(lost) of packets.")
-                                 : String(localized: "The local network is the bottleneck: the router loses \(lost) of packets."))
+                            wifi ? String(localized: "The Wi-Fi is the problem: the router loses \(lost) of packets.")
+                                 : String(localized: "The local network is the problem: the router loses \(lost) of packets."))
                 }
                 let time = rtt.map { formatter.milliseconds($0) } ?? "?"
                 return ("wifi.exclamationmark", .orange,
-                        wifi ? String(localized: "The Wi-Fi is the bottleneck: the router takes \(time) to answer.")
-                             : String(localized: "The local network is the bottleneck: the router takes \(time) to answer."))
+                        wifi ? String(localized: "The Wi-Fi is the problem: the router takes \(time) to answer.")
+                             : String(localized: "The local network is the problem: the router takes \(time) to answer."))
             case .provider:
                 return ("exclamationmark.triangle.fill", .orange,
-                        wifi ? String(localized: "The Wi-Fi is fine. The slowdown is past your router, at your provider.")
-                             : String(localized: "The local network is fine. The slowdown is past your router, at your provider."))
+                        wifi ? String(localized: "The Wi-Fi works correctly. The delay is in the network of your provider.")
+                             : String(localized: "The local network works correctly. The delay is in the network of your provider."))
             }
         }()
         return HStack(alignment: .firstTextBaseline, spacing: Design.Space.s) {
@@ -622,7 +617,7 @@ extension PanelModuleView {
                     diskForecast(disk)
                 }
                 if shows(.diskProcesses) {
-                    culprits("Reading and writing the most", reservesRows: false, by: diskTotal) {
+                    culprits("Highest disk use", reservesRows: false, by: diskTotal) {
                         formatter.diskRate(diskTotal($0))
                     }
                 }
@@ -759,7 +754,7 @@ extension PanelModuleView {
               let gain = BatteryForecast.gain(timeLeft: left, draw: draw, processWatts: top.watts ?? 0),
               gain >= BatteryForecast.worthSaying else { return nil }
         let name = top.name
-        return String(localized: "Quitting \(name) would add about \(formatter.uptime(gain)) of battery.")
+        return String(localized: "Quit \(name) to get about \(formatter.uptime(gain)) more battery time.")
     }
 
     /// The answer the battery is opened for, how long, set larger than the rows under
@@ -792,24 +787,23 @@ extension PanelModuleView {
         .accessibilityElement(children: .combine)
     }
 
-    /// Laid out like a disk volume, name over its bar, rather than as a bar row:
-    /// a bar row keeps 58 points for the label, and "AirPods Pro" with three part
-    /// figures beside it needs the whole width.
+    /// One line each: a pair of earbuds and a mouse should not take the room of the Mac's
+    /// own battery. Coloured when it is time to charge one.
     private func accessoryRow(_ accessory: AccessoryBattery) -> some View {
-        VStack(alignment: .leading, spacing: Design.Space.xs) {
-            HStack(spacing: Design.Space.xs) {
-                Text(accessory.name)
-                    .font(Design.Text.label)
-                    .foregroundStyle(Design.Palette.primaryText)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                Spacer(minLength: Design.Space.m)
-                Text(accessoryValue(accessory))
-                    .font(Design.Text.caption.monospacedDigit())
-                    .foregroundStyle(Design.Palette.secondaryText)
-                    .lineLimit(1)
-            }
-            CapacityBar(fraction: accessory.percent / 100, tint: tint)
+        let lowest = accessory.parts.filter { !$0.isCharging }.map(\.percent).min() ?? accessory.percent
+        let isLow = lowest <= 20 && !accessory.isCharging
+        return HStack(spacing: Design.Space.m) {
+            Text(accessory.name)
+                .font(Design.Text.label)
+                .foregroundStyle(Design.Palette.secondaryText)
+                .lineLimit(1)
+                .truncationMode(.tail)
+            Spacer(minLength: 0)
+            Text(accessoryValue(accessory))
+                .font(Design.Text.value)
+                .foregroundStyle(isLow ? Design.Palette.warning : Design.Palette.primaryText)
+                .lineLimit(1)
+                .fixedSize()
         }
         .accessibilityElement(children: .combine)
     }
@@ -868,7 +862,7 @@ extension PanelModuleView {
     private func chargeState(_ power: PowerSnapshot) -> String? {
         if power.isCharging { return power.isChargingSlowly ? String(localized: "Charging slowly") : String(localized: "Charging") }
         if power.isFullyCharged, power.isPluggedIn { return String(localized: "Charged") }
-        if power.isOptimizedChargingPaused { return String(localized: "Charging on hold") }
+        if power.isOptimizedChargingPaused { return String(localized: "Charging paused") }
         return nil
     }
 

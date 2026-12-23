@@ -29,9 +29,14 @@ struct StopSlider: View {
     /// What is printed under each stop. A stop with nil gets the short tick of a
     /// division between two named ones.
     var marks: [String?] = []
+    /// In half the width there is room for the lever and not for its scale.
+    @Environment(\.toolIsCompact) private var isCompact
     var pocket: Pocket = .trailing
     /// A lever with many stops and no words shows only some of its ticks.
     var tickEvery = 1
+    /// False in a column of levers over one printed scale: a comb of ticks under each is
+    /// more marks than readings.
+    var showsTicks = true
     /// False while something that is not on the scale decides: the lever waits where it is,
     /// with no colour behind it and no word printed darker, and still takes a finger.
     var decides = true
@@ -64,7 +69,10 @@ struct StopSlider: View {
     fileprivate static let markWidth: CGFloat = 60
     /// With no words to print, the plate ends under its ticks: a column of levers
     /// prints the words once, in a `StopScale` under the last of them.
-    private var height: CGFloat { marks.contains { $0 != nil } ? 29 : 18 }
+    private var height: CGFloat {
+        if isCompact { return Self.leverHeight }
+        return marks.contains { $0 != nil } ? 29 : showsTicks ? 18 : Self.leverHeight
+    }
     /// How close to the right end, as a share of the track, the last stop takes over.
     private static let endPull = 0.94
 
@@ -106,13 +114,13 @@ struct StopSlider: View {
                 ForEach(0..<count, id: \.self) { stop in
                     let x = Self.cap + usable * Double(stop) / Double(last)
                     let named = stop < marks.count && marks[stop] != nil
-                    if stop % tickEvery == 0 {
+                    if showsTicks, !isCompact, stop % tickEvery == 0 {
                         Rectangle()
                             .fill(Design.Palette.tertiaryText)
                             .frame(width: 1, height: named || marks.isEmpty ? 5 : 3)
                             .offset(x: x - 0.5, y: Self.tickTop)
                     }
-                    if named, let mark = marks[stop] {
+                    if named, !isCompact, let mark = marks[stop] {
                         // The two end words sit flush with the plate's edges, as on a
                         // printed scale; centred on their ticks they would hang off it.
                         let edge: Alignment = stop == 0 ? .leading : stop == last ? .trailing : .center

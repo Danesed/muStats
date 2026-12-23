@@ -203,7 +203,7 @@ struct PanelLiveChip: View {
             swatch(Tint.wired, "Wired")
             swatch(Tint.compressed, "Compressed")
             Spacer(minLength: Design.Space.s)
-            Text("brighter is busier")
+            Text("bright = high load")
         }
         .font(Design.Text.caption)
         .foregroundStyle(Design.Palette.tertiaryText)

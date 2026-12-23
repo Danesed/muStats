@@ -67,6 +67,46 @@ struct PowerToolsTests {
         #expect(!hidden.showsTools)
     }
 
+    @Test("The keyboard lock moved to Extras: settings that name it among the tools still load")
+    func keyboardLeftTools() throws {
+        let json = #"{"toolOrder":["keyboardLock","fans"],"hiddenTools":["keyboardLock"],"toolSizes":{"keyboardLock":"small"}}"#
+        let panel = try JSONDecoder().decode(PanelSettings.self, from: Data(json.utf8))
+        #expect(panel.toolOrder == [.fans] && panel.hiddenTools.isEmpty && panel.toolSizes.isEmpty)
+        #expect(panel.showsExtras)
+    }
+
+    @Test("Extras can be left out and reordered, and an empty tab is not offered")
+    @MainActor func extras() throws {
+        let store = SettingsStore(directory: FileManager.default.temporaryDirectory
+            .appendingPathComponent("muStatsExtras-\(UUID().uuidString)"))
+        store.update {
+            $0.panel.extraOrder = [.lockKeyboard]
+            $0.panel.hiddenExtras = [.blockMusic]
+            $0.general.blocksMusic = true
+        }
+        #expect(store.settings.panel.visibleExtras == [.lockKeyboard, .hideDesktopIcons])
+        let back = try JSONDecoder().decode(PanelSettings.self, from: JSONEncoder().encode(store.settings.panel))
+        #expect(back == store.settings.panel)
+        // Restoring Panel leaves the choice alone; restoring Extras undoes it.
+        store.resetSection(.panel)
+        #expect(store.settings.panel.hiddenExtras == [.blockMusic])
+        store.update { $0.panel.hiddenExtras = Set(PanelExtra.allCases) }
+        #expect(!store.settings.panel.offersExtras)
+        store.resetSection(.extras)
+        #expect(store.settings.panel.offersExtras && !store.settings.general.blocksMusic)
+        #expect(store.settings.panel.visibleExtras == PanelExtra.allCases)
+    }
+
+    @Test("Music is watched for only while it is blocked")
+    @MainActor func musicBlocker() {
+        let blocker = MusicBlocker()
+        #expect(!blocker.isOn)
+        blocker.isOn = true
+        #expect(blocker.isOn)
+        blocker.isOn = false
+        #expect(!blocker.isOn)
+    }
+
     @Test("settings saved by a version with widgets still load, the rest intact")
     func oldWidgetKeyIgnored() throws {
         let json = #"{"schemaVersion":1,"general":{"keepAwake":true},"widgets":{"ringsFollowMenuBar":false}}"#

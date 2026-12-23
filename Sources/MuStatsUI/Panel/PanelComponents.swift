@@ -605,3 +605,29 @@ struct PanelProcessPlaceholder: View {
         .accessibilityHidden(true)
     }
 }
+
+/// Readings few people look for, one click away: addresses to copy now and then.
+struct PanelMore<Content: View>: View {
+    @ViewBuilder var content: Content
+
+    @State private var isOpen = ProcessInfo.processInfo.environment["MUSTATS_RENDER_MORE"] != nil
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Design.Space.xs) {
+            Button { isOpen.toggle() } label: {
+                HStack(spacing: Design.Space.xs) {
+                    Text("Details").font(Design.Text.label)
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 8, weight: .semibold))
+                        .rotationEffect(.degrees(isOpen ? 90 : 0))
+                    Spacer(minLength: 0)
+                }
+                .foregroundStyle(Design.Palette.secondaryText)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(PressableButtonStyle(scale: 0.99))
+            .accessibilityValue(isOpen ? Text("Shown") : Text("Hidden"))
+            if isOpen { content }
+        }
+    }
+}

@@ -37,7 +37,7 @@ struct PanelListeningPorts: View {
             // space reads as a list that failed rather than one still coming.
             if loaded { PanelSectionLabel("Listening") }
             if loaded && ports.isEmpty {
-                Text("Nothing of yours is listening for connections.")
+                Text("None of your apps listens for connections.")
                     .font(Design.Text.caption)
                     .foregroundStyle(Design.Palette.secondaryText)
             }
@@ -154,7 +154,7 @@ struct PanelListeningPorts: View {
     }
 }
 
-/// "Where the space went": how much more the disk holds than yesterday, and the
+/// "Disk Space Changes": how much more the disk holds than yesterday, and the
 /// folders known to grow, with what each added. The change comes from the month of
 /// history already kept; the folders are measured when the module is open and the
 /// last measurement is six hours old, and the measuring stops if it closes.
@@ -171,7 +171,7 @@ struct PanelStorageInsights: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Design.Space.xxs + 1) {
-            if hasContent { PanelSectionLabel("Where the space went") }
+            if hasContent { PanelSectionLabel("Disk Space Changes") }
             if let change = usedChange {
                 Text(change)
                     .font(Design.Text.caption)
@@ -220,7 +220,7 @@ struct PanelStorageInsights: View {
             let amount = formatter.storage(UInt64(abs(bytes)))
             switch (bytes > 0, weekAgo) {
             case (true, false): return String(localized: "\(amount) more used than yesterday")
-            case (true, true): return String(localized: "\(amount) more used than a week ago")
+            case (true, true): return String(localized: "\(amount) more used than one week ago")
             case (false, false): return String(localized: "\(amount) freed since yesterday")
             case (false, true): return String(localized: "\(amount) freed in the last week")
             }

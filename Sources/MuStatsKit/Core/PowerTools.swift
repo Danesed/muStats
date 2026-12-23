@@ -21,6 +21,8 @@ public final class PowerTools {
     public let microphone: MicrophoneMute
     /// Which microphone the Mac uses while Bluetooth headphones are connected.
     public let microphoneChoice: MicrophoneChoice
+    /// Who is using the microphone, and the one each app asked for.
+    public let appMicrophones: AppMicrophones
     /// The external disks, looked for while the tool is on screen.
     public let disks = DiskEjector()
     /// What the USB-C cables say of themselves, read while its tool is on screen.
@@ -90,9 +92,14 @@ public final class PowerTools {
         self.settings = settings
         self.sound = AppVolumeController(settings: settings)
         self.microphone = MicrophoneMute(settings: settings)
+        let given = AppMicrophones(settings: settings)
+        self.appMicrophones = given
         self.microphoneChoice = MicrophoneChoice(settings: settings)
+        microphoneChoice.isGiven = { [weak given] in given?.isHolding ?? false }
         self.fanHelperInstalled = Self.helperOnDisk()
     }
+
+    private let musicBlocker = MusicBlocker()
 
     public func start() {
         apply()
@@ -122,6 +129,8 @@ public final class PowerTools {
     public func stop() {
         sound.stop()
         microphone.stop()
+        musicBlocker.isOn = false
+        appMicrophones.stop()
         microphoneChoice.stop()
         observationTask?.cancel()
         observationTask = nil
@@ -144,6 +153,8 @@ public final class PowerTools {
         applyFans()
         microphone.apply()
         microphoneChoice.apply()
+        appMicrophones.apply()
+        musicBlocker.isOn = settings.settings.general.blocksMusic
     }
 
     // MARK: Lid closed

@@ -547,7 +547,7 @@ public enum PanelModule: String, Sendable, Codable, CaseIterable, Equatable, Has
 /// heading in the panel itself rather than by opening a window.
 /// When the status line at the top of the Now tab is shown.
 public enum PanelStatusLine: String, Sendable, Codable, CaseIterable, Equatable, Hashable {
-    /// Every time, "Everything looks normal" included.
+    /// Every time, "All readings are normal" included.
     case always
     /// Only when a reading is at warning or critical.
     case whenNotable
@@ -597,7 +597,7 @@ public enum PanelElement: String, Sendable, Codable, CaseIterable, Equatable, Ha
         case .moduleSparklines: return "Mini graphs in the module rows"
         case .moduleCaptions: return "Second figure in the module rows"
         case .moduleUsual: return "This Mac's usual range in graphs"
-        case .moduleCalm: return "Dim calm rows when another needs attention"
+        case .moduleCalm: return "Dim normal rows when one needs attention"
         case .cpuCores: return "Load per core"
         case .cpuProcesses, .memoryProcesses, .diskProcesses: return "Top processes"
         case .cpuLoad: return "Load averages and threads"
@@ -614,7 +614,7 @@ public enum PanelElement: String, Sendable, Codable, CaseIterable, Equatable, Ha
         case .networkUsage: return "Data used today and in total"
         case .networkWiFi: return "Wi-Fi signal"
         case .diskVolumes: return "Volumes"
-        case .diskFolders: return "Folders that grew"
+        case .diskFolders: return "Disk space changes"
         case .diskActivity: return "Read and write"
         case .batteryOutlook: return "Time left and charge"
         case .batteryAdapter: return "Power adapter"
@@ -673,13 +673,15 @@ public struct PanelSettings: Sendable, Codable, Equatable {
     /// The Tools tab: keep awake and the fans. On by default, since the tools act
     /// only when switched on and the tab is how they are switched on.
     public var showsTools: Bool
+    /// The Extras tab: the switches that are only on or off.
+    public var showsExtras: Bool
     /// A gauge under each closed module row in place of its hairline: the reading as
     /// a bar on its full scale. An extra, since the row already states the number.
     public var showsGauges: Bool
     /// Open the panel with the module in alert already unfolded, so the app behind
     /// the reading is on screen without a click. It folds again when the panel closes.
     public var opensOnAlert: Bool
-    /// When the status line ("Everything looks normal") is shown.
+    /// When the status line ("All readings are normal") is shown.
     public var statusLine: PanelStatusLine
     /// Modules left out of the panel. Their sources are not sampled for it.
     public var hiddenModules: Set<PanelModule>
@@ -689,6 +691,21 @@ public struct PanelSettings: Sendable, Codable, Equatable {
     public var toolOrder: [PanelTool]
     /// Tools left out of the Tools tab. One that is on stays on.
     public var hiddenTools: Set<PanelTool>
+    /// The tools the user gave another size, read through `size(of:)`.
+    public var toolSizes: [PanelTool: ToolSize]
+    /// The order the user gave the extras, and the ones left out. One that is on stays on.
+    public var extraOrder: [PanelExtra]
+    public var hiddenExtras: Set<PanelExtra>
+
+    public var orderedExtras: [PanelExtra] { Self.ordered(extraOrder) }
+    public var visibleExtras: [PanelExtra] { orderedExtras.filter { !hiddenExtras.contains($0) } }
+    /// A tab with nothing in it is not offered.
+    public var offersExtras: Bool { showsExtras && !visibleExtras.isEmpty }
+
+    public func size(of tool: PanelTool) -> ToolSize {
+        guard let size = toolSizes[tool], tool.sizes.contains(size) else { return tool.defaultSize }
+        return size
+    }
 
     public func shows(_ element: PanelElement) -> Bool { !hiddenElements.contains(element) }
 
@@ -709,13 +726,17 @@ public struct PanelSettings: Sendable, Codable, Equatable {
                 showsDeveloperTools: Bool? = nil,
                 showsLiveChip: Bool = false,
                 showsTools: Bool = true,
+                showsExtras: Bool = true,
                 showsGauges: Bool = false,
                 opensOnAlert: Bool = true,
                 statusLine: PanelStatusLine = .always,
                 hiddenModules: Set<PanelModule> = [],
                 hiddenElements: Set<PanelElement> = [],
                 toolOrder: [PanelTool] = [],
-                hiddenTools: Set<PanelTool> = []) {
+                hiddenTools: Set<PanelTool> = [],
+                toolSizes: [PanelTool: ToolSize] = [:],
+                extraOrder: [PanelExtra] = [],
+                hiddenExtras: Set<PanelExtra> = []) {
         self.collapsedModules = Self.accordion(collapsedModules)
         self.showsHistoryChart = showsHistoryChart
         self.defaultHistoryRange = defaultHistoryRange
@@ -725,6 +746,7 @@ public struct PanelSettings: Sendable, Codable, Equatable {
         self.showsDeveloperTools = showsDeveloperTools
         self.showsLiveChip = showsLiveChip
         self.showsTools = showsTools
+        self.showsExtras = showsExtras
         self.showsGauges = showsGauges
         self.opensOnAlert = opensOnAlert
         self.statusLine = statusLine
@@ -732,6 +754,9 @@ public struct PanelSettings: Sendable, Codable, Equatable {
         self.hiddenElements = hiddenElements
         self.toolOrder = toolOrder
         self.hiddenTools = hiddenTools
+        self.toolSizes = toolSizes
+        self.extraOrder = extraOrder
+        self.hiddenExtras = hiddenExtras
     }
 
     /// The collapsed set after a click on `module`'s header.
@@ -807,8 +832,8 @@ public struct PanelSettings: Sendable, Codable, Equatable {
 
     private enum CodingKeys: String, CodingKey {
         case collapsedModules, showsHistoryChart, defaultHistoryRange, showsAlertColors, moduleOrder, showsToday
-        case showsDeveloperTools, showsLiveChip, showsTools, showsGauges, opensOnAlert, statusLine, hiddenModules, hiddenElements
-        case toolOrder, hiddenTools
+        case showsDeveloperTools, showsLiveChip, showsTools, showsExtras, showsGauges, opensOnAlert, statusLine, hiddenModules, hiddenElements
+        case toolOrder, hiddenTools, toolSizes, extraOrder, hiddenExtras
     }
 
     /// Decoded leniently, and settings files written before the panel pane was removed
@@ -825,6 +850,7 @@ public struct PanelSettings: Sendable, Codable, Equatable {
         showsDeveloperTools = try? c.decodeIfPresent(Bool.self, forKey: .showsDeveloperTools)
         showsLiveChip = c.value(.showsLiveChip, or: false)
         showsTools = c.value(.showsTools, or: true)
+        showsExtras = c.value(.showsExtras, or: true)
         showsGauges = c.value(.showsGauges, or: false)
         opensOnAlert = c.value(.opensOnAlert, or: true)
         statusLine = c.value(.statusLine, or: .always)
@@ -837,6 +863,12 @@ public struct PanelSettings: Sendable, Codable, Equatable {
         hiddenElements = Set(known(.hiddenElements))
         toolOrder = known(.toolOrder)
         hiddenTools = Set(known(.hiddenTools))
+        extraOrder = known(.extraOrder)
+        hiddenExtras = Set(known(.hiddenExtras))
+        let sizes = (try? c.decodeIfPresent([String: String].self, forKey: .toolSizes)) ?? [:]
+        toolSizes = Dictionary(uniqueKeysWithValues: sizes.compactMap { name, size in
+            PanelTool(rawValue: name).flatMap { tool in ToolSize(rawValue: size).map { (tool, $0) } }
+        })
     }
 }
 
@@ -1219,6 +1251,11 @@ public struct GeneralSettings: Sendable, Codable, Equatable {
     /// Bluetooth headphones do not become the microphone. Off by default: it changes
     /// what macOS does.
     public var keepsMacMicrophone: Bool
+    /// Apple Music is ended whenever it starts.
+    public var blocksMusic: Bool
+    /// The microphone the Mac moves to while an app records, by bundle identifier. An app
+    /// that takes the Mac's own is not here. Empty, nothing about it runs.
+    public var appMicrophones: [String: ChosenMicrophone]
     /// The taps in the trackpad: levers, switches, rows that move.
     public var hapticFeedback: Bool
 
@@ -1246,6 +1283,8 @@ public struct GeneralSettings: Sendable, Codable, Equatable {
                 microphoneMuted: Bool = false,
                 microphoneVolumes: [String: Double] = [:],
                 keepsMacMicrophone: Bool = false,
+                blocksMusic: Bool = false,
+                appMicrophones: [String: ChosenMicrophone] = [:],
                 hapticFeedback: Bool = true) {
         self.updateInterval = updateInterval
         self.launchAtLogin = launchAtLogin
@@ -1271,6 +1310,8 @@ public struct GeneralSettings: Sendable, Codable, Equatable {
         self.microphoneMuted = microphoneMuted
         self.microphoneVolumes = microphoneVolumes
         self.keepsMacMicrophone = keepsMacMicrophone
+        self.blocksMusic = blocksMusic
+        self.appMicrophones = appMicrophones.filter { !$0.key.isEmpty }
         self.hapticFeedback = hapticFeedback
     }
 
@@ -1282,7 +1323,7 @@ public struct GeneralSettings: Sendable, Codable, Equatable {
         case fetchesPublicIP, showsDockIcon, keepAwake, keepAwakeUntil, keepAwakeWhile, keepAwakeLidClosed
         case fanPercent
         case appVolumes, appOutputs, soundByAppEnabled, efficiencyApps
-        case microphoneMuted, microphoneVolumes, keepsMacMicrophone, hapticFeedback
+        case microphoneMuted, microphoneVolumes, keepsMacMicrophone, blocksMusic, appMicrophones, hapticFeedback
     }
 
     /// Read, never written: 0.2.4 stored the fans as an on/off switch.
@@ -1318,6 +1359,8 @@ public struct GeneralSettings: Sendable, Codable, Equatable {
         microphoneMuted = c.value(.microphoneMuted, or: false)
         microphoneVolumes = c.value(.microphoneVolumes, or: [:])
         keepsMacMicrophone = c.value(.keepsMacMicrophone, or: false)
+        blocksMusic = c.value(.blocksMusic, or: false)
+        appMicrophones = c.value(.appMicrophones, or: [:]).filter { !$0.key.isEmpty }
         hapticFeedback = c.value(.hapticFeedback, or: true)
     }
 }

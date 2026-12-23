@@ -1,11 +1,35 @@
 import Foundation
 
+/// How much of the Tools tab one tool takes, in the manner of a Control Center tile.
+public enum ToolSize: String, Sendable, Codable, CaseIterable {
+    /// The icon and its name: one press switches the tool.
+    case small
+    /// Half the width, with the controls used most.
+    case medium
+    /// The whole width, with everything the tool can do.
+    case large
+
+    /// Out of the four columns of the tab.
+    public var columns: Int {
+        switch self {
+        case .small: 1
+        case .medium: 2
+        case .large: 4
+        }
+    }
+
+    public var label: String {
+        switch self {
+        case .small: "Small"
+        case .medium: "Medium"
+        case .large: "Large"
+        }
+    }
+}
+
 /// The tools of the Tools tab, in the order they come in before anybody moves one.
-///
-/// `microphone` and `keyboardLock` are next to each other because each needs only half
-/// of the panel's width: together they make one row.
-public enum PanelTool: String, Sendable, Codable, CaseIterable, Identifiable {
-    case keepAwake, fans, monitors, sound, microphone, keyboardLock, disks, cable
+public enum PanelTool: String, Sendable, Codable, CodingKeyRepresentable, CaseIterable, Identifiable {
+    case keepAwake, fans, monitors, sound, microphone, disks, cable
 
     public var id: String { rawValue }
 
@@ -16,7 +40,6 @@ public enum PanelTool: String, Sendable, Codable, CaseIterable, Identifiable {
         case .monitors: return "Monitor"
         case .sound: return "Sound by App"
         case .microphone: return "Microphone"
-        case .keyboardLock: return "Keyboard Lock"
         case .disks: return "Eject Disks"
         case .cable: return "USB-C Cable"
         }
@@ -29,9 +52,24 @@ public enum PanelTool: String, Sendable, Codable, CaseIterable, Identifiable {
         case .monitors: return "display"
         case .sound: return "slider.horizontal.3"
         case .microphone: return "mic.fill"
-        case .keyboardLock: return "keyboard.fill"
         case .disks: return "eject.fill"
         case .cable: return "cable.connector"
+        }
+    }
+
+    /// The sizes the tool makes sense in. A monitor and a cable have nothing one press
+    /// could do.
+    public var sizes: [ToolSize] {
+        switch self {
+        case .monitors, .cable: [.medium, .large]
+        default: ToolSize.allCases
+        }
+    }
+
+    public var defaultSize: ToolSize {
+        switch self {
+        case .microphone, .monitors, .sound: .large
+        default: .medium
         }
     }
 

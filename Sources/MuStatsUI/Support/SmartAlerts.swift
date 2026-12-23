@@ -79,8 +79,8 @@ struct RunawayWatch {
         let minutes = Int(now.timeIntervalSince(streak.since) / 60)
         let app = busy.first { $0.pid == pid }.map(PanelCulprit.appName(for:)) ?? streak.name
         return SmartAlert(identifier: "smart.runaway.\(streak.name)",
-                          title: String(localized: "\(app) is keeping a core busy"),
-                          body: String(localized: "It has used a full core for \(minutes) minutes while you were away."),
+                          title: String(localized: "\(app) uses one full core"),
+                          body: String(localized: "It used one full core for \(minutes) minutes while you were away."),
                           category: .runaway, pid: pid, processName: streak.name)
     }
 }
@@ -103,11 +103,11 @@ struct UnusualWatch {
     }
 
     static let metrics: [Metric] = [
-        Metric(key: .cpuTotal, title: String(localized: "CPU is unusually busy"), floor: 0.35, margin: 0.25,
+        Metric(key: .cpuTotal, title: String(localized: "CPU use is higher than usual"), floor: 0.35, margin: 0.25,
                format: { v, f in f.percent(v) }, note: .cpu),
-        Metric(key: .cpuTemperature, title: String(localized: "Running hotter than usual"), floor: 75, margin: 12,
+        Metric(key: .cpuTemperature, title: String(localized: "Temperature higher than usual"), floor: 75, margin: 12,
                format: { v, f in f.temperature(v) }, note: .cpu),
-        Metric(key: .memoryPressure, title: String(localized: "Memory pressure is unusually high"), floor: 0.5, margin: 0.2,
+        Metric(key: .memoryPressure, title: String(localized: "Memory pressure is higher than usual"), floor: 0.5, margin: 0.2,
                format: { v, f in f.percent(v) }, note: .memory),
     ]
 
@@ -233,11 +233,11 @@ struct UnplugWatch {
         guard watts >= Self.heavyWatts else { return outcome }
 
         let app = PanelCulprit.appName(for: top)
-        var body = String(localized: "It keeps drawing power on battery.")
+        var body = String(localized: "It continues to use battery power.")
         if let draw = BatteryForecast.draw(power), let left = BatteryForecast.timeLeft(power),
            let gain = BatteryForecast.gain(timeLeft: left, draw: draw, processWatts: watts),
            gain >= BatteryForecast.worthSaying {
-            body = String(localized: "Quitting it would add about \(formatter.uptime(gain)) of battery.")
+            body = String(localized: "Quit it to get about \(formatter.uptime(gain)) more battery time.")
         }
         outcome.alert = SmartAlert(identifier: "smart.unplug",
                                    title: String(localized: "\(app) is using \(formatter.watts(watts)) on battery"),

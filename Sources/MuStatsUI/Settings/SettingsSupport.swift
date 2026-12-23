@@ -16,7 +16,7 @@ public enum SettingsTab: String, CaseIterable, Identifiable, Sendable {
     // Order is the source list's order, and it is grouped: what the app is, then the
     // things it does, then how it looks and how you reach it, then about.
     case general
-    case menuBar, panel, notifications, tools
+    case menuBar, panel, notifications, tools, extras
     case appearance, shortcuts
     case about
 
@@ -30,6 +30,7 @@ public enum SettingsTab: String, CaseIterable, Identifiable, Sendable {
         case .appearance: return "Appearance"
         case .notifications: return "Notifications"
         case .tools: return "Tools"
+        case .extras: return "Extras"
         case .shortcuts: return "Shortcuts"
         case .about: return "About"
         }
@@ -54,6 +55,7 @@ public enum SettingsTab: String, CaseIterable, Identifiable, Sendable {
         case .appearance: return "paintpalette"
         case .notifications: return "bell.badge"
         case .tools: return "wrench.and.screwdriver"
+        case .extras: return "switch.2"
         case .shortcuts: return "keyboard"
         case .about: return "info.circle"
         }
@@ -69,6 +71,7 @@ public enum SettingsTab: String, CaseIterable, Identifiable, Sendable {
         case .appearance: return [.theme, .charts]
         case .notifications: return [.notifications]
         case .tools: return [.tools]
+        case .extras: return [.extras]
         case .shortcuts: return [.shortcuts]
         case .about: return []
         }
@@ -330,7 +333,7 @@ struct RestoreDefaultsButton: View {
                 }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text("Only \(title) is affected. Other settings are left alone.")
+                Text("This changes only \(title). The other settings do not change.")
             }
             .accessibilityHint("Restores \(title) to its default values")
     }

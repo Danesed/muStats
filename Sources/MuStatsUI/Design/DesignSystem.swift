@@ -66,7 +66,11 @@ public enum Design {
     public enum Palette {
         public static let primaryText = Color(nsColor: .labelColor)
         public static let secondaryText = Color(nsColor: .secondaryLabelColor)
-        public static let tertiaryText = Color(nsColor: .tertiaryLabelColor)
+        /// The quietest words: scales, units, headings. The system's tertiary label is made
+        /// for text larger than this, and at 9 points on glass it could not be read.
+        public static let tertiaryText = Color(nsColor: NSColor(name: nil) { appearance in
+            appearance.isDark ? NSColor(white: 1, alpha: 0.42) : NSColor(white: 0, alpha: 0.44)
+        })
         public static let quaternaryText = Color(nsColor: .quaternaryLabelColor)
         public static let separator = Color(nsColor: .separatorColor)
         /// A problem the user can act on: a failed install, a helper that does not

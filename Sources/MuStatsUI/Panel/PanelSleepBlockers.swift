@@ -15,7 +15,7 @@ struct PanelSleepBlockers: View {
         VStack(alignment: .leading, spacing: Design.Space.xxs + 1) {
             PanelSectionLabel("Keeping the Mac awake")
             if loaded && blockers.isEmpty {
-                Text("Nothing. The Mac can sleep when it is idle.")
+                Text("No app. The Mac can sleep when it is idle.")
                     .font(Design.Text.caption)
                     .foregroundStyle(Design.Palette.secondaryText)
             }

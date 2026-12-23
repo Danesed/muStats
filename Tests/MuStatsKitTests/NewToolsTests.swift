@@ -250,11 +250,44 @@ struct PanelToolTests {
         #expect(odd.toolOrder == [.cable] && odd.hiddenTools == [.fans])
     }
 
-    @Test("Two small tools in a row share it")
+    @Test("Tiles fill four columns, a small one going back to the space an earlier row left")
     func rows() {
-        #expect(PanelTools.rows([.keepAwake, .microphone, .keyboardLock, .disks]) == [[.keepAwake], [.microphone, .keyboardLock], [.disks]])
-        #expect(PanelTools.rows([.microphone, .disks, .keyboardLock]) == [[.microphone], [.disks], [.keyboardLock]])
-        #expect(PanelTools.rows([]) == [])
+        let sizes: [PanelTool: ToolSize] = [.keepAwake: .medium, .monitors: .large, .fans: .medium, .sound: .small]
+        func rows(_ tools: [PanelTool]) -> [[PanelTool]] { ToolGrid.rows(tools) { sizes[$0] ?? .small } }
+        #expect(rows([.keepAwake, .monitors, .fans]) == [[.keepAwake, .fans], [.monitors]])
+        #expect(rows([.sound, .keepAwake, .fans, .cable]) == [[.sound, .keepAwake, .cable], [.fans]])
+        #expect(rows([]) == [])
+        // A full row and one stretched to the edge are both as wide as the panel's cards.
+        let frames = ToolGrid.frames([.keepAwake, .monitors, .fans, .disks], height: 60) { sizes[$0] ?? .small }
+        #expect(frames[.fans]?.minX == frames[.keepAwake].map { $0.maxX + ToolGrid.gap })
+        #expect(frames[.monitors]?.minY == 60 + ToolGrid.gap)
+        for tool in [PanelTool.fans, .monitors, .disks] {
+            #expect(abs((frames[tool]?.maxX ?? 0) - ToolGrid.width) < 0.01)
+        }
+    }
+
+    @Test("A size is kept, and one a tool cannot have is not taken")
+    func sizes() throws {
+        var panel = PanelSettings()
+        #expect(panel.size(of: .monitors) == .large && panel.size(of: .fans) == .medium)
+        panel.toolSizes = [.fans: .small, .cable: .small]
+        #expect(panel.size(of: .fans) == .small && panel.size(of: .cable) == .medium)
+        let back = try JSONDecoder().decode(PanelSettings.self, from: JSONEncoder().encode(panel))
+        #expect(back == panel)
+        let odd = try JSONDecoder().decode(PanelSettings.self, from: Data(#"{"toolSizes":{"teleport":"small","fans":"huge","sound":"small"}}"#.utf8))
+        #expect(odd.toolSizes == [.sound: .small])
+    }
+
+    @Test("A tile takes the place of the one it is dropped on, and its corner finds the nearest size")
+    func arranging() {
+        let order: [PanelTool] = [.keepAwake, .fans, .sound, .disks]
+        #expect(ToolGridEditor.moving(.keepAwake, onto: .sound, in: order) == [.fans, .sound, .keepAwake, .disks])
+        #expect(ToolGridEditor.moving(.disks, onto: .fans, in: order) == [.keepAwake, .disks, .fans, .sound])
+        #expect(ToolGridEditor.size(of: .fans, from: .medium, pulled: 10) == .medium)
+        #expect(ToolGridEditor.size(of: .fans, from: .medium, pulled: 120) == .large)
+        #expect(ToolGridEditor.size(of: .fans, from: .medium, pulled: -80) == .small)
+        #expect(ToolGridEditor.size(of: .cable, from: .medium, pulled: -80) == .medium)
+        #expect(ToolGridEditor.next(after: .large, of: .fans) == .small)
     }
 
     @Test("A row held between two places is over the nearer one, and never outside the list")
@@ -272,11 +305,14 @@ struct PanelToolTests {
         store.update {
             $0.panel.toolOrder = [.cable]
             $0.panel.hiddenTools = [.fans]
+            $0.panel.toolSizes = [.fans: .small]
             $0.general.microphoneMuted = true
         }
         store.resetSection(.panel)
         #expect(store.settings.panel.toolOrder == [.cable] && store.settings.panel.hiddenTools == [.fans])
+        #expect(store.settings.panel.toolSizes == [.fans: .small])
         store.resetSection(.tools)
+        #expect(store.settings.panel.toolSizes.isEmpty)
         #expect(store.settings.panel.toolOrder.isEmpty && store.settings.panel.hiddenTools.isEmpty)
         #expect(!store.settings.general.microphoneMuted)
     }

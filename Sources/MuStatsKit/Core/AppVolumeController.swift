@@ -587,7 +587,7 @@ public final class AppVolumeController {
     /// The app a process plays for. A browser's sound comes out of a helper, a web
     /// view's out of a system service: the user knows neither, so each is traced to
     /// the app responsible for it, the way macOS does for its own privacy prompts.
-    private static func owner(of object: AudioObjectID) -> String? {
+    static func owner(of object: AudioObjectID) -> String? {
         guard let pid = AudioHAL.value(object, kAudioProcessPropertyPID, initial: pid_t(-1)), pid > 0,
               pid != getpid() else { return nil }
         let app = ProcessName.responsible(for: pid).flatMap(NSRunningApplication.init(processIdentifier:))
@@ -599,14 +599,18 @@ public final class AppVolumeController {
     /// The app's name as the Dock shows it, also for one that is not running now.
     private func name(of bundleID: String) -> String {
         if let known = names[bundleID] { return known }
+        let resolved = Self.appName(of: bundleID)
+        names[bundleID] = resolved
+        return resolved
+    }
+
+    static func appName(of bundleID: String) -> String {
         var name = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first?.localizedName
         if name == nil, let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) {
             name = FileManager.default.displayName(atPath: url.path)
             if name?.hasSuffix(".app") == true { name = name.map { String($0.dropLast(4)) } }
         }
-        let resolved = name ?? bundleID
-        names[bundleID] = resolved
-        return resolved
+        return name ?? bundleID
     }
 }
 

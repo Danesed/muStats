@@ -104,6 +104,9 @@ public final class SettingsStore {
                 // The tools are the Tools pane's.
                 panel.toolOrder = s.panel.toolOrder
                 panel.hiddenTools = s.panel.hiddenTools
+                panel.toolSizes = s.panel.toolSizes
+                panel.extraOrder = s.panel.extraOrder
+                panel.hiddenExtras = s.panel.hiddenExtras
                 s.panel = panel
             case .charts: s.charts = ChartSettings()
             case .notifications: s.notifications = NotificationSettings()
@@ -116,17 +119,25 @@ public final class SettingsStore {
                 s.general.fanPercent = 0
                 s.general.microphoneMuted = false
                 s.general.keepsMacMicrophone = false
+                s.general.appMicrophones = [:]
                 s.general.soundByAppEnabled = false
                 s.general.appVolumes = [:]
                 s.general.appOutputs = [:]
                 s.panel.toolOrder = []
                 s.panel.hiddenTools = []
+                s.panel.toolSizes = [:]
+            case .extras:
+                // The desktop icons are the Mac's own setting and stay as they are.
+                s.general.blocksMusic = false
+                s.panel.showsExtras = true
+                s.panel.extraOrder = []
+                s.panel.hiddenExtras = []
             }
         }
     }
 
     public enum SettingsSection: String, Sendable, CaseIterable {
-        case general, menuBar, panel, charts, notifications, shortcuts, theme, tools
+        case general, menuBar, panel, charts, notifications, shortcuts, theme, tools, extras
 
         /// What this subtree is called in the window. Here rather than in the UI layer
         /// because the reset menu lists sections, not panes — one pane now edits more
@@ -141,6 +152,7 @@ public final class SettingsStore {
             case .shortcuts: return "Shortcuts"
             case .theme: return "Colors"
             case .tools: return "Tools"
+            case .extras: return "Extras"
             }
         }
     }

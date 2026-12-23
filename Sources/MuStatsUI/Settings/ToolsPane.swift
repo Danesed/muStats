@@ -71,13 +71,11 @@ struct ToolsPane: View {
     var body: some View {
         Form {
             Section {
-                SettingsListBox {
-                    ToolArrangeList(settings: settings, rowHeight: 30, font: .body).padding(Design.Space.xxs)
-                }
+                ToolGridEditor(settings: settings)
             } header: {
                 Text("Tools in the Panel")
             } footer: {
-                SettingsFootnote("Click to show or hide. Drag to reorder.")
+                SettingsFootnote("Drag a tool to move it, or its corner to resize it.")
             }
 
             Section {
@@ -93,7 +91,7 @@ struct ToolsPane: View {
             } header: {
                 Text("Keep Awake")
             } footer: {
-                SettingsFootnote("With the lid closed it runs even in a bag. It stops at "
+                SettingsFootnote("With the lid closed, the Mac stays on, also in a bag. This stops at "
                                  + "\(PowerTools.lidClosedBatteryFloor)% battery or if the Mac gets hot.")
             }
 
@@ -134,7 +132,7 @@ struct ToolsPane: View {
                 } header: {
                     Text("Fans")
                 } footer: {
-                    SettingsFootnote("Back to Auto when you quit μStats, or if the Mac gets hot.")
+                    SettingsFootnote("The fans go back to Auto when you quit μStats or if the Mac gets hot.")
                 }
             }
 

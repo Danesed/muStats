@@ -86,7 +86,7 @@ struct UsualTests {
         }
         let third = insight(SnapshotFixtures.nominal, hours: 60)
         #expect(third.headline == PanelInsight.quiet.headline)
-        #expect(third.detail == "Learning your habits: day 3 of 7")
+        #expect(third.detail == "Recording the usual values: day 3 of 7")
         #expect(!third.isNotable)
         #expect(insight(SnapshotFixtures.nominal, hours: nil).detail == nil)
         #expect(insight(SnapshotFixtures.underLoad, hours: 60).level == .critical)

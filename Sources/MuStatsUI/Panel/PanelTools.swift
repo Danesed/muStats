@@ -4,9 +4,10 @@ import MuStatsKit
 
 /// The Tools tab: the things μStats *does* rather than the things it measures.
 ///
-/// A card for each tool the user keeps, in the order they gave them. A tool that acts on
-/// something, a monitor, a disk, a cable, is there only while that something is. Nothing
-/// here costs anything while it is off.
+/// A tile for each tool the user keeps, in the order and at the size they gave it, as in
+/// Control Center. One press on a tile is the whole job; keeping awake and the fans, which
+/// can also be set to so much, have an arrow for their lever. A tool that acts on something, a monitor, a disk, a cable, is there only while that
+/// something is. Nothing here costs anything while it is off.
 struct PanelTools: View {
     let settings: SettingsStore
     /// Absent in the offscreen renderer, which holds no assertions and talks to no
@@ -23,14 +24,15 @@ struct PanelTools: View {
     /// The stop under the finger while a lever is dragged, shown in the tool's header.
     @State private var awakePreview: Int?
     @State private var fanPreview: Int?
-    /// What the fans go back to when their badge is pressed.
-    @State private var lastFanShare = 50
     /// The lid switch was turned on with no helper to carry it out: the setting
     /// waits, and the card asks for the set up instead.
     @State private var lidAsked = false
     @State private var working = false
     @State private var installError: String?
+    /// The half-width tile whose lever is out, until the panel closes.
+    @State private var opened: PanelTool? = ToolSamples.opened
 
+    private var panel: PanelSettings { settings.settings.panel }
     private var general: GeneralSettings { settings.settings.general }
     private var monitors: MonitorControls { powerTools?.monitors ?? ToolSamples.monitors }
     private var cables: USBCables { powerTools?.cables ?? ToolSamples.cables }
@@ -41,17 +43,36 @@ struct PanelTools: View {
     }
 
     var body: some View {
-        let chosen = settings.settings.panel.visibleTools
-        VStack(alignment: .leading, spacing: Design.Space.s) {
+        let chosen = panel.visibleTools
+        VStack(alignment: .leading, spacing: ToolGrid.gap) {
             if chosen.isEmpty { NoTools() }
-            ForEach(Self.rows(chosen.filter(hasSomethingToActOn), wideMicrophone: microphones != nil), id: \.self) { row in
-                HStack(alignment: .top, spacing: Design.Space.s) {
-                    ForEach(row) { card($0) }
+            ForEach(ToolGrid.rows(chosen.filter(hasSomethingToActOn), size: size), id: \.self) { row in
+                let spans = ToolGrid.spans(row, size: size)
+                HStack(spacing: ToolGrid.gap) {
+                    ForEach(Array(zip(row, spans)), id: \.0) { tool, span in
+                        Group {
+                            if size(tool) == .small {
+                                small(tool)
+                            } else {
+                                let isCompact = span < CGFloat(ToolGrid.columns)
+                                card(tool)
+                                    .environment(\.toolIsCompact, isCompact)
+                                    .environment(\.toolExpansion, isCompact ? expansion(of: tool) : nil)
+                            }
+                        }
+                        .frame(width: ToolGrid.width(columns: span))
+                    }
                 }
                 .fixedSize(horizontal: false, vertical: true)
                 .transition(Self.arrival)
+                if row.count > 1, let tool = opened, row.contains(tool), expansion(of: tool) != nil {
+                    card(tool)
+                        .environment(\.toolHeaderIsAbove, true)
+                        .transition(Self.arrival)
+                }
             }
         }
+        .onChange(of: live) { if !live { opened = nil } }
         .padding(.horizontal, Design.Space.s)
         .frame(maxWidth: .infinity, alignment: .leading)
         // Each is followed only while its card can be on screen, and ends with the panel.
@@ -75,24 +96,89 @@ struct PanelTools: View {
         .task(id: follows(.microphone)) {
             if follows(.microphone) { await powerTools?.microphoneChoice.watch() }
         }
+        .task(id: follows(.microphone)) {
+            if follows(.microphone) { await powerTools?.appMicrophones.watchApps() }
+        }
     }
 
     // MARK: Which, and in what order
 
-    /// A tool as wide as half the panel. Two in a row share it.
-    static func rows(_ tools: [PanelTool], wideMicrophone: Bool = false) -> [[PanelTool]] {
-        func isCompact(_ tool: PanelTool) -> Bool {
-            tool == .keyboardLock || (tool == .microphone && !wideMicrophone)
-        }
-        var rows: [[PanelTool]] = []
-        for tool in tools {
-            if isCompact(tool), let last = rows.last, last.count == 1, isCompact(last[0]) {
-                rows[rows.count - 1].append(tool)
-            } else {
-                rows.append([tool])
+    /// A small tile has no room for words, so it grows while its tool has something to say.
+    private func size(_ tool: PanelTool) -> ToolSize {
+        let chosen = panel.size(of: tool)
+        guard chosen == .small else { return chosen }
+        let speaks = switch tool {
+        case .keepAwake: powerTools?.lidClosedNotice != nil
+        case .fans: !fansReady || powerTools?.fanError != nil
+        case .microphone: powerTools?.microphone.open.isEmpty == false
+        case .disks: disks.entries.contains {
+            switch $0.phase {
+            case .held, .refused: true
+            default: false
             }
         }
-        return rows
+        default: false
+        }
+        return speaks ? .large : .small
+    }
+
+    /// The tools with a lever that a half-width tile has no room for.
+    private func expansion(of tool: PanelTool) -> ToolExpansion? {
+        guard tool == .keepAwake || (tool == .fans && fansReady), size(tool) == .medium else { return nil }
+        return ToolExpansion(isOpen: opened == tool) {
+            withAnimation(Design.Motion.respectingAccessibility(Design.Motion.disclosure)) {
+                opened = opened == tool ? nil : tool
+            }
+        }
+    }
+
+    // MARK: Small tiles
+
+    @ViewBuilder
+    private func small(_ tool: PanelTool) -> some View {
+        switch tool {
+        case .keepAwake:
+            SmallToolTile(tool: tool, value: KeepAwakeScale.status(general, now: Date()), lit: general.keepAwake,
+                          help: awakeHelp, action: toggleAwake)
+        case .fans:
+            let share = sampleFans?.percent ?? general.fanPercent
+            SmallToolTile(tool: tool, value: FanScale.words(share), lit: share > 0, help: fansHelp(share)) { toggleFans(share) }
+                .disabled(powerTools?.fanBusy ?? false)
+        case .sound:
+            SmallToolTile(tool: tool, value: general.soundByAppEnabled ? SoundTool.summary(SoundTool.changed(general))
+                          : String(localized: "Off"), lit: general.soundByAppEnabled) {
+                settings.update { $0.general.soundByAppEnabled.toggle() }
+            }
+        case .microphone:
+            let isMuted = general.microphoneMuted
+            SmallToolTile(tool: tool, symbol: MicrophoneTool.symbol(isMuted: isMuted), value: "", lit: isMuted,
+                          help: MicrophoneTool.help(isMuted: isMuted)) {
+                settings.update { $0.general.microphoneMuted.toggle() }
+            }
+        case .disks:
+            SmallToolTile(tool: tool, value: DiskTool.summary(disks.entries), lit: false) { DiskTool.eject(disks) }
+        case .monitors, .cable: EmptyView()
+        }
+    }
+
+    private var microphoneApps: [AppMicrophones.App] {
+        powerTools?.appMicrophones.apps ?? ToolSamples.microphoneApps
+    }
+
+    private var fansReady: Bool {
+        sampleFans != nil || (powerTools?.fanHelperInstalled == true && powerTools?.fanHelperOutdated != true)
+    }
+
+    private var isCounting: Bool {
+        live && general.keepAwake && general.keepAwakeUntil != nil && awakePreview == nil
+    }
+    private var awakeHelp: String { general.keepAwake ? "Let the Mac sleep" : "Keep awake until you turn it off" }
+    private func fansHelp(_ share: Int) -> String {
+        share > 0 ? "Back to Auto" : "Fans at full speed"
+    }
+    private func toggleFans(_ share: Int) { setFans(share > 0 ? 0 : 100) }
+    private func toggleAwake() {
+        KeepAwakeScale.apply(general.keepAwake ? 0 : KeepAwakeScale.count - 1, to: settings)
     }
 
     private func hasSomethingToActOn(_ tool: PanelTool) -> Bool {
@@ -123,8 +209,10 @@ struct PanelTools: View {
                 SoundTool(settings: settings, sound: powerTools?.sound,
                           sample: powerTools == nil ? SoundTool.renderSample : nil, live: live)
             case .microphone:
-                MicrophoneTool(settings: settings, microphone: powerTools?.microphone, offer: microphones)
-            case .keyboardLock: KeyboardLockTool()
+                MicrophoneTool(settings: settings, microphone: powerTools?.microphone, offer: microphones,
+                               apps: microphoneApps,
+                               choices: powerTools?.appMicrophones.microphones ?? ToolSamples.allMicrophones,
+                               choose: { powerTools?.appMicrophones.choose($0, for: $1) })
             case .disks: DiskTool(ejector: disks)
             case .cable: CableTool(connections: cables.connections ?? [])
             }
@@ -139,8 +227,7 @@ struct PanelTools: View {
         // One TimelineView in every state, its period long when nothing counts down:
         // two branches would rebuild the lever, and lose the drag, the moment a
         // preview starts.
-        let counting = live && general.keepAwake && general.keepAwakeUntil != nil && awakePreview == nil
-        return TimelineView(.periodic(from: .now, by: counting ? 1 : 3600)) { context in
+        TimelineView(.periodic(from: .now, by: isCounting ? 1 : 3600)) { context in
             keepAwakeTool(now: context.date)
         }
     }
@@ -154,8 +241,7 @@ struct PanelTools: View {
             ToolHeader(symbol: PanelTool.keepAwake.symbolName, title: PanelTool.keepAwake.label,
                        value: awakePreview.map(KeepAwakeScale.name) ?? KeepAwakeScale.status(general, now: now),
                        lit: awakePreview.map { $0 > 0 } ?? general.keepAwake,
-                       help: general.keepAwake ? "Let the Mac sleep" : "Keep awake until you turn it off",
-                       action: { KeepAwakeScale.apply(general.keepAwake ? 0 : KeepAwakeScale.count - 1, to: settings) }) {
+                       help: awakeHelp, action: toggleAwake) {
                 if let end {
                     Text("until \(end.formatted(date: .omitted, time: .shortened))")
                         .font(Design.Text.label.monospacedDigit())
@@ -163,6 +249,7 @@ struct PanelTools: View {
                         .fixedSize()
                 }
             }
+            Uncompact {
             StopSlider(count: KeepAwakeScale.count,
                        position: KeepAwakeScale.position(general, now: now),
                        label: PanelTool.keepAwake.label,
@@ -174,7 +261,12 @@ struct PanelTools: View {
                        onCommit: { KeepAwakeScale.apply($0, to: settings) })
             HStack(spacing: Design.Space.s) {
                 AwaitedAppMenu(settings: settings)
-                lidChip
+                LidChip(isOn: lidIsOn, note: Self.lidNote) {
+                    let wanted = !lidIsOn
+                    lidAsked = wanted && lidNeedsHelper
+                    if !lidAsked { settings.update { $0.general.keepAwakeLidClosed = wanted } }
+                }
+            }
             }
             lidNotes
         }
@@ -186,27 +278,8 @@ struct PanelTools: View {
     private var lidNeedsHelper: Bool { powerTools?.lidClosedNeedsHelper ?? false }
     private var lidIsOn: Bool { general.keepAwakeLidClosed || (lidNeedsHelper && lidAsked) }
 
-    /// Part of keeping awake, not a tool of its own: it does nothing without a
-    /// session above it. A closed lid is forced sleep, which only root can hold off,
-    /// so a Mac without the helper is asked for the set up when the chip goes on.
-    private var lidChip: some View {
-        Button {
-            let wanted = !lidIsOn
-            lidAsked = wanted && lidNeedsHelper
-            if !lidAsked { settings.update { $0.general.keepAwakeLidClosed = wanted } }
-        } label: {
-            ToolChip(isOn: lidIsOn) {
-                Image(systemName: "laptopcomputer")
-                Text("With the lid closed")
-            }
-        }
-        .buttonStyle(PressableButtonStyle())
-        .help(Self.lidNote)
-        .accessibilityAddTraits(lidIsOn ? [.isToggle, .isSelected] : .isToggle)
-    }
-
     private static var lidNote: String {
-        String(localized: "Runs even shut in a bag. Stops at \(PowerTools.lidClosedBatteryFloor)% battery or if the Mac gets hot.")
+        String(localized: "The Mac stays on, also in a closed bag. This stops at \(PowerTools.lidClosedBatteryFloor)% battery or if the Mac gets hot.")
     }
 
     @ViewBuilder
@@ -226,18 +299,16 @@ struct PanelTools: View {
     private var fans: some View {
         let status = sampleFans ?? powerTools?.fanStatus
         let outdated = powerTools?.fanHelperOutdated ?? false
-        let ready = sampleFans != nil || (powerTools?.fanHelperInstalled == true && !outdated)
         let busy = powerTools?.fanBusy ?? false
         let share = sampleFans?.percent ?? general.fanPercent
         let shown = fanPreview.map(FanScale.share) ?? share
-        if ready {
+        if fansReady {
             ToolHeader(symbol: PanelTool.fans.symbolName, title: PanelTool.fans.label,
                        value: FanScale.words(shown),
                        // The speed a share asks for, while it is being chosen.
                        detail: fanPreview == nil ? nil : FanScale.speed(shown, status: status),
                        lit: shown > 0,
-                       help: share > 0 ? "Back to Auto" : String(localized: "Fans at \(lastFanShare)%"),
-                       action: { setFans(share > 0 ? 0 : lastFanShare) }) {
+                       help: fansHelp(share), action: { toggleFans(share) }) {
                 // What the hardware says: the lever is the intention, this is the truth.
                 if let speeds = Self.speeds(status) {
                     Text(verbatim: speeds)
@@ -249,6 +320,7 @@ struct PanelTools: View {
                 }
             }
             .disabled(busy)
+            Uncompact {
             StopSlider(count: FanScale.count,
                        position: FanScale.position(share),
                        label: "Fan speed",
@@ -258,16 +330,17 @@ struct PanelTools: View {
                        onPreview: { fanPreview = $0 },
                        onCommit: { setFans(FanScale.share($0)) })
                 .disabled(busy)
+                .help("The fans go back to Auto when you quit μStats or if the Mac gets hot.")
+            }
             if busy {
-                ToolNote(String(localized: "Taking over from macOS. Up to 10 seconds."))
-            } else if share > 0 {
-                ToolNote(String(localized: "Back to Auto when you quit μStats, or if the Mac gets hot."))
+                ToolNote(String(localized: "Starting the fan control. This can take 10 seconds."))
             }
         } else {
             // No lever until there is a helper to carry it out.
             ToolHeader(symbol: PanelTool.fans.symbolName, title: PanelTool.fans.label,
                        value: outdated ? String(localized: "Helper out of date") : String(localized: "Needs a helper"),
-                       lit: false) { helperAction(outdated: outdated) }
+                       lit: false)
+            helperAction(outdated: outdated)
             if !outdated { ToolNote(String(localized: "You install it once, with your password.")) }
         }
         if let error = powerTools?.fanError { WarningLine(text: error) }
@@ -275,7 +348,6 @@ struct PanelTools: View {
     }
 
     private func setFans(_ share: Int) {
-        if share > 0 { lastFanShare = share }
         settings.update { $0.general.fanPercent = share }
     }
 
@@ -317,6 +389,16 @@ struct PanelTools: View {
     }
 }
 
+/// What only a tile of the whole width has room for.
+private struct Uncompact<Content: View>: View {
+    @ViewBuilder var content: Content
+    @Environment(\.toolIsCompact) private var isCompact
+
+    var body: some View {
+        if !isCompact { content }
+    }
+}
+
 // MARK: - Choosing the tools
 
 /// Every tool is hidden: where to bring one back.
@@ -334,34 +416,14 @@ private struct NoTools: View {
     }
 }
 
-/// The list in Settings where the tools are shown, hidden and put in order.
-struct ToolArrangeList: View {
-    let settings: SettingsStore
-    var rowHeight: CGFloat = 32
-    var font: Font = Design.Text.rowTitle
-
-    var body: some View {
-        let panel = settings.settings.panel
-        ArrangeList(items: panel.orderedTools, rowHeight: rowHeight, font: font,
-                    entry: { tool in
-                        .init(title: tool.label, symbol: tool.symbolName, note: tool.condition,
-                              isOn: !panel.hiddenTools.contains(tool))
-                    },
-                    toggle: { tool in
-                        settings.update {
-                            if $0.panel.hiddenTools.remove(tool) == nil { $0.panel.hiddenTools.insert(tool) }
-                        }
-                    },
-                    reorder: { order in settings.update { $0.panel.toolOrder = order } })
-    }
-}
-
 // MARK: - Monitor
 
 /// The brightness and the volume of one external monitor.
 struct MonitorTool: View {
     let controls: MonitorControls
     let monitor: MonitorControls.Monitor
+
+    @Environment(\.toolIsCompact) private var isCompact
 
     static let stops = 21
     static func percent(_ stop: Int) -> Int { min(max(stop, 0), stops - 1) * 5 }
@@ -372,7 +434,7 @@ struct MonitorTool: View {
             ToolHeader(symbol: PanelTool.monitors.symbolName, title: PanelTool.monitors.label,
                        value: monitor.name, lit: false)
             if let brightness = monitor.brightness {
-                VStack(spacing: Design.Space.xs) {
+                VStack(spacing: Design.Space.m) {
                     lever(.brightness, brightness, label: "Brightness") { Image(systemName: "sun.max.fill") }
                     if let volume = monitor.volume {
                         lever(.volume, volume, label: "Volume") {
@@ -390,7 +452,7 @@ struct MonitorTool: View {
                     }
                 }
                 if controls.failed == monitor.id {
-                    WarningLine(text: String(localized: "\(monitor.name) did not take the change."))
+                    WarningLine(text: String(localized: "\(monitor.name) did not accept the change."))
                 }
             } else {
                 ToolNote(String(localized: "No answer. Turn on DDC/CI in the monitor's menu. Some docks and adapters block it."))
@@ -401,91 +463,101 @@ struct MonitorTool: View {
 
     private func lever(_ control: MonitorControls.Control, _ value: Int, label: String,
                        @ViewBuilder icon: () -> some View) -> some View {
-        HStack(alignment: .top, spacing: Design.Space.m) {
+        HStack(spacing: Design.Space.m) {
             icon()
                 .font(.system(size: 11, weight: .medium))
                 .foregroundStyle(Design.Palette.secondaryText)
-                // As wide as the badge above, and centred on the lever's cap.
-                .frame(width: ToolBadge.side, height: 14)
+                // As wide as the badge above, so the two share a centre line.
+                .frame(width: ToolBadge.side)
             StopSlider(count: Self.stops,
                        position: Self.position(value),
                        label: label,
                        pocket: .none,
-                       tickEvery: 5,
+                       showsTicks: false,
                        valueText: { "\(Self.percent($0))%" },
                        // The monitor follows the lever: these are chosen by eye and ear.
                        onPreview: { stop in
                            if let stop { controls.set(control, to: Self.percent(stop), for: monitor.id) }
                        },
                        onCommit: { controls.set(control, to: Self.percent($0), for: monitor.id) })
-            Text(verbatim: "\(value)%")
-                .font(Design.Text.value)
-                .foregroundStyle(Design.Palette.primaryText)
-                .frame(width: 34, height: 14, alignment: .trailing)
+            if !isCompact {
+                Text(verbatim: "\(value)%")
+                    .font(Design.Text.value)
+                    .foregroundStyle(Design.Palette.primaryText)
+                    .frame(width: 34, alignment: .trailing)
+            }
         }
     }
 }
 
 // MARK: - Microphone
 
+/// Mute, with the keys that do it from anywhere, and who is listening.
 struct MicrophoneTool: View {
     let settings: SettingsStore
     var microphone: MicrophoneMute?
     /// Set while Bluetooth headphones are connected: which microphone to use then.
     var offer: MicrophoneChoice.Offer?
+    var apps: [AppMicrophones.App] = []
+    var choices: [Microphone] = []
+    var choose: (ChosenMicrophone?, String) -> Void = { _, _ in }
+
+    @Environment(\.toolIsCompact) private var isCompact
+
+    static func help(isMuted: Bool) -> String {
+        isMuted ? "Unmute every microphone" : "Mute every microphone, for every app"
+    }
+    static func symbol(isMuted: Bool) -> String { isMuted ? "mic.slash.fill" : PanelTool.microphone.symbolName }
+
+    private var general: GeneralSettings { settings.settings.general }
 
     var body: some View {
-        let isMuted = settings.settings.general.microphoneMuted
-        let keeps = settings.settings.general.keepsMacMicrophone
-        ToolHeader(symbol: isMuted ? "mic.slash.fill" : PanelTool.microphone.symbolName,
-                   title: PanelTool.microphone.label,
-                   value: isMuted ? String(localized: "Muted") : String(localized: "On"),
-                   lit: isMuted,
-                   help: isMuted ? "Unmute every microphone" : "Mute every microphone, for every app",
-                   action: { settings.update { $0.general.microphoneMuted.toggle() } }) {
-            if let offer {
-                Text(verbatim: offer.inUse.name)
-                    .font(Design.Text.label)
-                    .foregroundStyle(Design.Palette.secondaryText)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .help("The microphone in use")
+        let isMuted = general.microphoneMuted
+        let user = apps.first(where: \.isRecording)
+        ToolHeader(symbol: Self.symbol(isMuted: isMuted), title: PanelTool.microphone.label,
+                   value: isMuted ? String(localized: "Muted") : user?.name ?? String(localized: "On"),
+                   lit: isMuted, help: Self.help(isMuted: isMuted),
+                   action: { settings.update { $0.general.microphoneMuted.toggle() } }) { keys }
+        if isCompact {
+            HStack(spacing: Design.Space.s) {
+                keys
+                if let offer { headphones(offer) }
+                Spacer(minLength: 0)
+                if let user { MicrophoneMenu(app: user, chosen: general.appMicrophones[user.bundleID],
+                                             microphones: choices, isIcon: true) { choose($0, user.bundleID) } }
             }
-        }
-        if let offer {
-            Button {
-                settings.update { $0.general.keepsMacMicrophone.toggle() }
-            } label: {
-                ToolChip(isOn: keeps) {
-                    Image(systemName: offer.instead.kind == .builtIn ? "laptopcomputer" : "mic")
-                    if offer.instead.kind == .builtIn {
-                        Text("Use the Mac's microphone")
-                    } else {
-                        Text("Use \(offer.instead.name)")
-                    }
-                }
-            }
-            .buttonStyle(PressableButtonStyle())
-            .help("Bluetooth headphones do not become the microphone")
-            .accessibilityAddTraits(keeps ? [.isToggle, .isSelected] : .isToggle)
-            if !keeps, offer.inUse.kind == .headphones {
-                ToolNote(String(localized: "Headphones can sound worse while an app uses their microphone."))
+        } else {
+            if let offer { headphones(offer) }
+            if !apps.isEmpty {
+                MicrophoneAppList(apps: apps, microphones: choices, chosen: general.appMicrophones, choose: choose)
             }
         }
         if let open = microphone?.open, !open.isEmpty {
             WarningLine(text: String(localized: "Still on: \(open.joined(separator: ", "))"))
         }
     }
-}
 
-// MARK: - Keyboard
+    private var keys: some View { ShortcutRecorderField(action: .muteMicrophone, settings: settings, isChip: true) }
 
-struct KeyboardLockTool: View {
-    var body: some View {
-        ToolHeader(symbol: PanelTool.keyboardLock.symbolName, title: "Keyboard",
-                   value: String(localized: "Lock to clean"), lit: false,
-                   help: "Blacks out the screen and ignores the keys while you wipe them",
-                   action: { KeyboardLock.shared.lock() })
+    private func headphones(_ offer: MicrophoneChoice.Offer) -> some View {
+        let keeps = general.keepsMacMicrophone
+        return Button {
+            settings.update { $0.general.keepsMacMicrophone.toggle() }
+        } label: {
+            ToolChip(isOn: keeps) {
+                Image(systemName: offer.instead.kind == .builtIn ? "laptopcomputer" : "mic")
+                if isCompact {
+                } else if offer.instead.kind == .builtIn {
+                    Text("Use the Mac's microphone")
+                } else {
+                    Text("Use \(offer.instead.name)")
+                }
+            }
+        }
+        .buttonStyle(PressableButtonStyle())
+        .help("Bluetooth headphones do not become the microphone")
+        .accessibilityLabel(Text("Use \(offer.instead.name)"))
+        .accessibilityAddTraits(keeps ? [.isToggle, .isSelected] : .isToggle)
     }
 }
 
@@ -496,12 +568,28 @@ struct DiskTool: View {
 
     @Environment(\.processActions) private var actions
 
+    @Environment(\.toolIsCompact) private var isCompact
+
+    /// Every disk that has not gone yet, also one that was refused before.
+    @MainActor
+    static func eject(_ ejector: DiskEjector) {
+        for entry in ejector.entries where entry.phase != .ejected && entry.phase != .ejecting {
+            Task { await ejector.eject(entry.id) }
+        }
+    }
+
+    static func summary(_ entries: [DiskEjector.Entry]) -> String {
+        if !entries.isEmpty, entries.allSatisfy({ $0.phase == .ejected }) { return String(localized: "Safe to unplug") }
+        return entries.count == 1 ? entries[0].disk.name : String(localized: "\(entries.count) disks")
+    }
+
     var body: some View {
         let entries = ejector.entries
         let waiting = entries.filter { $0.phase != .ejected }
         ToolHeader(symbol: PanelTool.disks.symbolName, title: PanelTool.disks.label,
-                   value: entries.count == 1 ? entries[0].disk.name : String(localized: "\(entries.count) disks"),
-                   lit: false) {
+                   value: Self.summary(entries), lit: false,
+                   help: waiting.count > 1 ? "Eject All" : "Eject", isWhole: true,
+                   action: waiting.isEmpty ? nil : { Self.eject(ejector) }) {
             if waiting.count > 1 {
                 SmallButton("Eject All") { Task { await ejector.ejectAll() } }
             } else if entries.count == 1 {
@@ -509,7 +597,7 @@ struct DiskTool: View {
             }
         }
         ForEach(entries) { entry in
-            if entries.count > 1 {
+            if entries.count > 1, !isCompact {
                 HStack(spacing: Design.Space.m) {
                     Image(systemName: "externaldrive.fill")
                         .font(.system(size: 12))
@@ -544,9 +632,9 @@ struct DiskTool: View {
     private func detail(_ entry: DiskEjector.Entry) -> some View {
         switch entry.phase {
         case .held(let holders) where holders.allSatisfy(\.isSystem):
-            ToolNote(String(localized: "macOS is still using it (\(holders.map(\.name).joined(separator: ", "))). It ejects when macOS is done."))
+            ToolNote(String(localized: "macOS is using it (\(holders.map(\.name).joined(separator: ", "))). It ejects when macOS stops using it."))
         case .held(let holders):
-            ToolNote(String(localized: "In use. It ejects when these quit:"))
+            ToolNote(String(localized: "In use. It ejects after these quit:"))
             ForEach(holders) { holder in
                 let subject = ProcessSubject(holder: holder)
                 HStack(spacing: Design.Space.m) {
@@ -583,6 +671,8 @@ struct DiskTool: View {
 struct CableTool: View {
     let connections: [USBCConnection]
 
+    @Environment(\.toolIsCompact) private var isCompact
+
     var body: some View {
         ForEach(connections) { connection in
             VStack(alignment: .leading, spacing: Design.Space.s) {
@@ -596,10 +686,11 @@ struct CableTool: View {
                                 .lineLimit(1)
                         }
                     }
-                    ToolNote(Self.meaning(connection))
+                    if !isCompact { ToolNote(Self.meaning(connection)) }
                 }
                 .accessibilityElement(children: .combine)
-                ForEach(connection.devices, content: row)
+                .help(Self.meaning(connection))
+                if !isCompact { ForEach(connection.devices, content: row) }
             }
         }
     }
@@ -628,9 +719,9 @@ struct CableTool: View {
     /// it now when that is something else.
     static func meaning(_ connection: USBCConnection) -> String {
         let meaning = switch connection.cable?.megabits {
-        case nil where (connection.megabitsNow ?? 0) > 480: String(localized: "It has no chip.")
-        case nil: String(localized: "It has no chip. Most of these carry 480 Mbps and up to 60 W.")
-        case let speed? where speed >= 40_000: String(localized: "Good for everything, Thunderbolt too.")
+        case nil where (connection.megabitsNow ?? 0) > 480: String(localized: "This cable has no chip.")
+        case nil: String(localized: "This cable has no chip. Most cables of this type carry 480 Mbps and a maximum of 60 W.")
+        case let speed? where speed >= 40_000: String(localized: "Good for all uses, Thunderbolt included.")
         case let speed? where speed >= 5_000: String(localized: "Good for disks, displays and charging.")
         default: String(localized: "Good for charging. Slow for disks and displays.")
         }
@@ -648,6 +739,32 @@ struct CableTool: View {
     }
 }
 
+// MARK: - Lid closed
+
+/// Part of keeping awake, not a tool of its own: it does nothing without a session. A
+/// closed lid is forced sleep, which only root can hold off, so a Mac without the helper
+/// is asked for the set up when the chip goes on.
+private struct LidChip: View {
+    let isOn: Bool
+    let note: String
+    let toggle: () -> Void
+
+    @Environment(\.toolIsCompact) private var isCompact
+
+    var body: some View {
+        Button(action: toggle) {
+            ToolChip(isOn: isOn) {
+                Image(systemName: "laptopcomputer")
+                if !isCompact { Text("With the lid closed") }
+            }
+        }
+        .buttonStyle(PressableButtonStyle())
+        .help(note)
+        .accessibilityLabel("With the lid closed")
+        .accessibilityAddTraits(isOn ? [.isToggle, .isSelected] : .isToggle)
+    }
+}
+
 // MARK: - Until an app quits
 
 /// Chooses the app a keep-awake session waits for: the apps with a window, and whatever a
@@ -657,6 +774,8 @@ struct AwaitedAppMenu: View {
     let settings: SettingsStore
     /// In a row that already has the words beside it, the chip names the app instead.
     var namesApp = false
+
+    @Environment(\.toolIsCompact) private var isCompact
 
     var body: some View {
         let awaited = settings.settings.general.keepAwakeWhile
@@ -671,7 +790,9 @@ struct AwaitedAppMenu: View {
             }
         } label: {
             ToolChip(isOn: awaited != nil) {
-                if !namesApp {
+                if isCompact {
+                    Image(systemName: "hourglass")
+                } else if !namesApp {
                     Text("Until an app quits")
                 } else if let awaited {
                     Text(verbatim: awaited.name)
@@ -685,6 +806,7 @@ struct AwaitedAppMenu: View {
         .buttonStyle(.plain)
         .menuIndicator(.hidden)
         .fixedSize()
+        .help("Until an app quits")
         .accessibilityLabel("Until an app quits")
     }
 
@@ -756,6 +878,21 @@ enum ToolSamples {
         let headphones = Microphone(uid: "headphones", name: "AirPods Pro", kind: .headphones, isDefault: sample != "mac")
         return .init(inUse: sample == "mac" ? mac : headphones, instead: mac)
     }
+
+    static var allMicrophones: [Microphone] {
+        guard asked("MICROPHONE") != nil else { return [] }
+        return [.init(uid: "mac", name: "MacBook Pro Microphone", kind: .builtIn, isDefault: true),
+                .init(uid: "headphones", name: "AirPods Pro", kind: .headphones, isDefault: false)]
+    }
+
+    static var microphoneApps: [AppMicrophones.App] {
+        guard asked("MICROPHONE") != nil else { return [] }
+        return [.init(bundleID: "com.apple.FaceTime", name: "FaceTime", isRecording: true),
+                .init(bundleID: "com.apple.VoiceMemos", name: "Voice Memos", isRecording: false)]
+    }
+
+    /// `MUSTATS_RENDER_OPEN=fans`: the tile whose lever is out.
+    static var opened: PanelTool? { asked("OPEN").flatMap(PanelTool.init) }
 
     /// `MUSTATS_RENDER_DISK=ready`, `held`, `ejected`, or `two` for a hub with two disks.
     static let disks: DiskEjector = {

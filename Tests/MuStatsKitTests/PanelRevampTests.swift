@@ -465,7 +465,7 @@ struct SmartAlertTests {
         let second = watch.update(power: power, processes: [row(7, "com.docker.backend", watts: 6)],
                                   ownPID: 1, formatter: formatter, now: start.addingTimeInterval(6))
         #expect(second.alert?.pid == 7)
-        #expect(second.alert?.body.contains("Quitting it would add about") == true)
+        #expect(second.alert?.body.contains("Quit it to get about") == true)
         // Settled: no second word about the same unplugging.
         let third = watch.update(power: power, processes: [row(7, "com.docker.backend", watts: 6)],
                                  ownPID: 1, formatter: formatter, now: start.addingTimeInterval(10))
@@ -473,7 +473,7 @@ struct SmartAlertTests {
     }
 }
 
-@Suite("Where the space went")
+@Suite("Disk Space Changes")
 struct StorageScanTests {
     private func sample(_ hoursAgo: Double, _ gb: Double, now: Date) -> StorageFolder.Sample {
         StorageFolder.Sample(date: now.addingTimeInterval(-hoursAgo * 3_600), bytes: UInt64(gb * 1e9))

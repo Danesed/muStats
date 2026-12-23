@@ -153,9 +153,9 @@ struct KeyboardLockView: View {
 
             VStack(spacing: 6) {
                 Text("Keyboard locked").font(.system(size: 22, weight: .semibold)).foregroundStyle(.white)
-                Text("Hold the lock with the pointer to finish.").foregroundStyle(.white.opacity(0.7))
+                Text("To unlock, press and hold the lock with the pointer.").foregroundStyle(.white.opacity(0.7))
             }
-            Text("Unlocks by itself in \(Text(timerInterval: Date()...max(end, Date()), countsDown: true))")
+            Text("Unlocks automatically in \(Text(timerInterval: Date()...max(end, Date()), countsDown: true))")
                 .font(.system(size: 12).monospacedDigit())
                 .foregroundStyle(.white.opacity(0.45))
         }

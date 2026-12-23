@@ -30,7 +30,7 @@ struct GeneralPane: View {
             } header: {
                 Text("Trackpad")
             } footer: {
-                SettingsFootnote("Off, nothing in μStats taps the trackpad.")
+                SettingsFootnote("When this is off, μStats does not use the trackpad vibration.")
             }
 
             Section {

@@ -45,6 +45,7 @@ public enum PanelSelfCheck {
             $0.panel.showsToday = true
             $0.panel.showsLiveChip = true
             $0.panel.showsTools = true
+            $0.panel.showsExtras = true
         }
         let engine = MetricsEngine(settingsStore: settings)
         engine.loadFixture(snapshot: SnapshotFixtures.nominal, history: SnapshotFixtures.history(),
@@ -70,15 +71,28 @@ public enum PanelSelfCheck {
             controller.toggle(module: module, anchoredTo: anchor, on: screen)
             note(await settle("\(module.rawValue) closed", controller, anchor, screen))
         }
-        for (name, tab) in [("today", PanelTab.today), ("chip", .chip), ("tools", .tools), ("now", .now)] {
+        for (name, tab) in [("today", PanelTab.today), ("chip", .chip), ("tools", .tools), ("extras", .extras), ("now", .now)] {
             controller.layout?.selectedTab = tab
             note(await settle("\(name) tab", controller, anchor, screen))
         }
+
+        // The tab goes when its last switch does, and the panel falls back to Now.
+        controller.layout?.selectedTab = .extras
+        settings.update { $0.panel.hiddenExtras = [.blockMusic, .lockKeyboard] }
+        note(await settle("one extra", controller, anchor, screen))
+        settings.update { $0.panel.hiddenExtras = Set(PanelExtra.allCases) }
+        note(await settle("every extra hidden", controller, anchor, screen))
+        settings.update { $0.panel.hiddenExtras = [] }
 
         // With fewer tools, then with none, which leaves one line.
         controller.layout?.selectedTab = .tools
         settings.update { $0.panel.hiddenTools = [.keepAwake, .sound] }
         note(await settle("tools with two hidden", controller, anchor, screen))
+        for size in ToolSize.allCases {
+            settings.update { $0.panel.toolSizes = Dictionary(uniqueKeysWithValues: PanelTool.allCases.map { ($0, size) }) }
+            note(await settle("\(size.rawValue) tools", controller, anchor, screen))
+        }
+        settings.update { $0.panel.toolSizes = [:] }
         settings.update { $0.panel.hiddenTools = Set(PanelTool.allCases) }
         note(await settle("every tool hidden", controller, anchor, screen))
         settings.update { $0.panel.hiddenTools = [] }

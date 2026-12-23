@@ -301,6 +301,7 @@ private struct PanelPreviewHost: View {
                 case "today": return .today
                 case "chip": return .chip
                 case "tools": return .tools
+                case "extras": return .extras
                 default: return .now
                 }
             }())
@@ -392,6 +393,13 @@ enum PreviewEngine {
         if let fans = ProcessInfo.processInfo.environment["MUSTATS_RENDER_FANS"] {
             let share = Int(fans) ?? 1
             settings.general.fanPercent = share > 1 ? min(share, 100) : 40
+        }
+        // `MUSTATS_RENDER_SIZES=fans:small,sound:large` gives tools another size.
+        for pair in ProcessInfo.processInfo.environment["MUSTATS_RENDER_SIZES"]?.split(separator: ",") ?? [] {
+            let parts = pair.split(separator: ":").map(String.init)
+            if parts.count == 2, let tool = PanelTool(rawValue: parts[0]) {
+                settings.panel.toolSizes[tool] = ToolSize(rawValue: parts[1])
+            }
         }
         // `MUSTATS_RENDER_MICROPHONE=mac` renders the Mac's microphone kept in use with
         // headphones connected.

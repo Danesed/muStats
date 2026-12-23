@@ -94,6 +94,8 @@ public struct PanelRootView: View {
                             }
                             .panelCard()
                             .padding(.top, Design.Space.s)
+                        } else if shownTab == .extras {
+                            PanelExtras(settings: settings).padding(.top, Design.Space.s)
                         } else if shownTab == .tools {
                             PanelTools(settings: settings, powerTools: powerTools,
                                        sampleFans: powerTools == nil ? ToolSamples.fans : nil,
@@ -190,6 +192,7 @@ public struct PanelRootView: View {
         if settings.settings.panel.showsToday { tabs.append(.today) }
         if settings.settings.panel.showsLiveChip { tabs.append(.chip) }
         if settings.settings.panel.showsTools { tabs.append(.tools) }
+        if settings.settings.panel.offersExtras { tabs.append(.extras) }
         return tabs
     }
 
@@ -327,7 +330,7 @@ public struct PanelRootView: View {
 }
 
 enum PanelTab: Hashable {
-    case now, today, chip, tools
+    case now, today, chip, tools, extras
 
     var title: String {
         switch self {
@@ -335,6 +338,7 @@ enum PanelTab: Hashable {
         case .today: return "Today"
         case .chip: return "Chip"
         case .tools: return "Tools"
+        case .extras: return "Extras"
         }
     }
 }
@@ -498,7 +502,7 @@ struct PanelHeaderView: View {
                 Spacer(minLength: 0)
                 // From Tools the gear leads to the tools: it is where they are chosen. An
                 // update waiting comes first, being what the badge is about.
-                Button { actions.openSettings(tab == .tools && !hasUpdate ? .tools : nil) } label: {
+                Button { actions.openSettings(hasUpdate ? nil : tab == .tools ? .tools : tab == .extras ? .extras : nil) } label: {
                     Image(systemName: "gearshape")
                         .font(.system(size: 13, weight: .regular))
                         .foregroundStyle(isHovering ? Design.Palette.primaryText : Design.Palette.secondaryText)

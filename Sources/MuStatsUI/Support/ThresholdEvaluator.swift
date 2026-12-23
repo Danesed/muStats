@@ -141,7 +141,7 @@ extension ThresholdAlert {
         case .diskFree: return String(localized: "Startup disk is running out of space")
         case .batteryLow: return String(localized: "Battery is low")
         case .batteryFull: return String(localized: "Battery is charged")
-        case .cpuTemperature: return String(localized: "CPU is running hot")
+        case .cpuTemperature: return String(localized: "CPU temperature is high")
         case .thermalPressure: return String(localized: "This Mac is under thermal pressure")
         }
     }

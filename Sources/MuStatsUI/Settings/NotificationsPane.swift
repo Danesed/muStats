@@ -29,11 +29,11 @@ struct NotificationsPane: View {
             }
 
             Section {
-                Toggle("A process keeps a core busy while you are away",
+                Toggle("A process uses one full core while you are away",
                        isOn: settings.binding(\.notifications.notifiesOnRunaway))
                 Toggle("Something is unusual for this Mac",
                        isOn: settings.binding(\.notifications.notifiesOnUnusual))
-                Toggle("A heavy app is running when you unplug",
+                Toggle("An app uses much energy when you unplug",
                        isOn: settings.binding(\.notifications.notifiesOnHeavyUnplug))
                 ignoredRow
             } header: {
@@ -161,12 +161,12 @@ struct NotificationsPane: View {
 
         if rule.isEnabled, unavailable == nil {
             VStack(alignment: .leading, spacing: Design.Space.m) {
-                Picker("Only after it holds for", selection: sustainedBinding(rule)) {
+                Picker("Only if it continues for", selection: sustainedBinding(rule)) {
                     ForEach(Self.sustainedOptions, id: \.self) { seconds in
                         Text(SettingsLabels.duration(seconds)).tag(seconds)
                     }
                 }
-                Picker("Then stay quiet for", selection: cooldownBinding(rule)) {
+                Picker("Do not repeat for", selection: cooldownBinding(rule)) {
                     ForEach(Self.cooldownOptions, id: \.self) { seconds in
                         Text(SettingsLabels.duration(seconds)).tag(seconds)
                     }

@@ -66,7 +66,13 @@ enum ShortcutDisplay {
 struct ShortcutRecorderField: View {
     let action: ShortcutAction
     let settings: SettingsStore
+    /// On a tile of the panel: the keys alone, in a capsule. ⌫ takes them away.
+    var isChip = false
 
+    /// True while any field is listening, so the panel leaves Escape and the arrows to it.
+    private(set) static var isListening = false
+
+    @Environment(\.toolIsCompact) private var isCompact
     @State private var isRecording = false
     @State private var monitor: Any?
     @State private var rejection: String?
@@ -76,6 +82,34 @@ struct ShortcutRecorderField: View {
     }
 
     var body: some View {
+        if isChip { chip } else { field }
+    }
+
+    private var chip: some View {
+        Button(action: toggleRecording) {
+            ToolChip(isOn: isRecording) {
+                if isRecording {
+                    // Beside other chips there is room for the keys to hold, not for a sentence.
+                    Text(verbatim: isCompact ? "⌘ ⌃ ⌥ …" : rejection ?? String(localized: "Press the keys…"))
+                } else if let shortcut {
+                    Text(verbatim: ShortcutDisplay.string(for: shortcut))
+                } else {
+                    Image(systemName: "command")
+                    if !isCompact { Text("Add Shortcut") }
+                }
+            }
+        }
+        .buttonStyle(PressableButtonStyle())
+        .fixedSize()
+        .help(isRecording ? "Press a key combination. Escape cancels."
+              : shortcut == nil ? "Click to record a shortcut" : "Click to change the shortcut. ⌫ removes it.")
+        .contextMenu { if shortcut != nil { Button("Remove this shortcut", action: clear) } }
+        .accessibilityLabel("\(action.label) shortcut")
+        .accessibilityValue(accessibleValue)
+        .onDisappear(perform: cancelRecording)
+    }
+
+    private var field: some View {
         VStack(alignment: .trailing, spacing: Design.Space.xs) {
             HStack(spacing: Design.Space.m) {
                 Button(action: toggleRecording) {
@@ -132,6 +166,7 @@ struct ShortcutRecorderField: View {
         rejection = nil
         isRecording = true
         stopMonitor()
+        Self.isListening = true
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
             MainActor.assumeIsolated { handle(event) }
             // Swallow the event: a chord being recorded must not also reach the app.
@@ -145,7 +180,10 @@ struct ShortcutRecorderField: View {
     }
 
     private func stopMonitor() {
-        if let monitor { NSEvent.removeMonitor(monitor) }
+        if let monitor {
+            NSEvent.removeMonitor(monitor)
+            Self.isListening = false
+        }
         monitor = nil
     }
 

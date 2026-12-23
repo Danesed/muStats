@@ -138,7 +138,6 @@ struct MicrophoneChoiceTests {
         view.cancel()
         await view.value
         #expect(choice.offer == nil)
-        #expect(PanelTools.rows([.microphone, .keyboardLock], wideMicrophone: true) == [[.microphone], [.keyboardLock]])
     }
 
     @Test("What Core Audio says of this Mac's microphones, and the lid, can be read")

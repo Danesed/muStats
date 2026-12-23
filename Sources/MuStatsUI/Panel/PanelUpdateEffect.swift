@@ -25,7 +25,7 @@ struct PanelUpdateEffect: View {
             ForEach(effect.changes) { change in
                 row(change)
             }
-            Text("A typical hour, the week before against the days since.")
+            Text("Average hour: the week before the update and the days after it.")
                 .font(Design.Text.micro)
                 .foregroundStyle(Design.Palette.tertiaryText)
                 .fixedSize(horizontal: false, vertical: true)

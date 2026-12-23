@@ -148,7 +148,7 @@ struct PanelInsight: Equatable {
             let celsius = engine.thermal.value?.cpuCelsius.map { formatter.temperature($0) }
             let top = PanelCulprit.top(apps: apps) { $0.cpuPercent }
             return PanelInsight(level: level, module: module,
-                                headline: celsius.map { String(localized: "Running hot at \($0)") } ?? String(localized: "Running hot"),
+                                headline: celsius.map { String(localized: "High temperature: \($0)") } ?? String(localized: "High temperature"),
                                 detail: top.map { "\($0.name) \(formatter.unclampedPercent($0.value, decimals: 0))" },
                                 comparison: usually(.cpuTemperature) { formatter.temperature($0) })
         case .battery:
@@ -240,7 +240,7 @@ struct PanelInsight: Equatable {
         guard let day = Usual.learningDay(month: engine.monthHistory,
                                           at: engine.history.lastSampleDate ?? Date()) else { return nil }
         var insight = quiet
-        insight.detail = String(localized: "Learning your habits: day \(day) of \(Usual.daysMinimum)")
+        insight.detail = String(localized: "Recording the usual values: day \(day) of \(Usual.daysMinimum)")
         return insight
     }
 
@@ -284,7 +284,7 @@ struct PanelInsight: Equatable {
     }
 
     static let quiet = PanelInsight(level: .none, module: nil,
-                                    headline: String(localized: "Everything looks normal"), detail: nil)
+                                    headline: String(localized: "All readings are normal"), detail: nil)
     static let collecting = PanelInsight(level: .none, module: nil,
                                          headline: String(localized: "Collecting readings"), detail: nil,
                                          isIncomplete: true)
@@ -431,7 +431,7 @@ struct PanelInsightRow: View {
             }
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel([insight.isPast ? String(localized: "Since you last looked") : nil,
+        .accessibilityLabel([insight.isPast ? String(localized: "After you last opened the panel") : nil,
                              insight.headline, insight.comparison, insight.detail]
             .compactMap { $0 }.joined(separator: ", "))
         .accessibilityHint(insight.module == nil ? "" : "Opens \(insight.module!.label)")

@@ -124,6 +124,17 @@ public struct MinuteHistory: Sendable, Equatable {
         return notes[kind.rawValue * capacity + slot(of: bucket)]
     }
 
+    /// The processes named most often for `kind`, with how many buckets each was named in.
+    /// Walks every note: for a view that keeps the answer until the history moves on.
+    public func leaders(_ kind: NoteKind, count: Int) -> [(name: String, buckets: Int)] {
+        var tally: [String: Int] = [:]
+        for case let note? in notes[(kind.rawValue * capacity)..<((kind.rawValue + 1) * capacity)] {
+            tally[note.name, default: 0] += 1
+        }
+        return tally.sorted { $0.value == $1.value ? $0.key < $1.key : $0.value > $1.value }
+            .prefix(count).map { (name: $0.key, buckets: $0.value) }
+    }
+
     /// The mean of `key` in the bucket holding `date`, or nil when that bucket has no
     /// sample or has already left the tier. One cell and no allocation: reading a
     /// single moment through `series` would build every bucket to use one.

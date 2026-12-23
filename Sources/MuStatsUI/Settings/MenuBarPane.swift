@@ -110,7 +110,7 @@ struct MenuBarPane: View {
             } header: {
                 Text("Layout")
             } footer: {
-                SettingsFootnote("Separate items can sit among your other icons. macOS hides them one by one when the bar is full.")
+                SettingsFootnote("You can move separate items between your other icons. When the bar is full, macOS hides them one at a time.")
             }
             .disabled(!isVisible)
 
@@ -168,7 +168,7 @@ struct MenuBarPane: View {
                 .labelsHidden()
                 .disabled(isLastEnabled(item))
                 .help(isLastEnabled(item)
-                      ? "One readout must stay, or there is nothing to click."
+                      ? "Keep a minimum of one readout. Click it to open the panel."
                       : "Show \(item.metric.label) in the menu bar")
                 .accessibilityLabel("Show \(item.metric.label)")
 

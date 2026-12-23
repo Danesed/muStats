@@ -294,6 +294,7 @@ struct SettingsRootView: View {
                                                authority: authority)
         case .panel: PanelPane(settings: settings)
         case .tools: ToolsPane(settings: settings, powerTools: powerTools)
+        case .extras: ExtrasPane(settings: settings)
         case .shortcuts: ShortcutsPane(settings: settings)
         case .about: AboutPane(settings: settings, engine: engine, updater: updater)
         }

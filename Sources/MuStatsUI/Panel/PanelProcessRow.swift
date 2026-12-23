@@ -410,7 +410,7 @@ enum PanelProcessRender {
             case "confirm": state = .confirmForce
             case "gone": state = .gone(forced: false)
             case "problem": state = .problem(PanelProcessActions.blockProblem(.otherUser, name: app.name))
-            case "caution": state = .caution(String(localized: "\(app.name) is playing audio, which may stutter."))
+            case "caution": state = .caution(String(localized: "\(app.name) is playing audio. The audio can have interruptions."))
             case "demoted", "always":
                 let identity = ProcessIdentity(pid: max(app.leaderPID, 2), startSeconds: 1, startMicroseconds: 0)
                 let facts = ProcessFacts(identity: identity, uid: 501, name: app.name, path: app.path)

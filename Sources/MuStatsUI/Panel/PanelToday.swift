@@ -35,9 +35,9 @@ struct PanelEvent: Equatable, Identifiable {
     /// The same stretch once it is over, for the line that says what was missed.
     func pastTitle(using formatter: MetricFormatter) -> String {
         switch kind {
-        case .cpu: return String(localized: "CPU peaked at \(formatter.percent(peak))")
+        case .cpu: return String(localized: "CPU reached \(formatter.percent(peak))")
         case .memory: return String(localized: "Memory pressure reached \(formatter.percent(peak))")
-        case .heat: return String(localized: "Ran hot at \(formatter.temperature(peak))")
+        case .heat: return String(localized: "Temperature reached \(formatter.temperature(peak))")
         }
     }
 
@@ -45,7 +45,7 @@ struct PanelEvent: Equatable, Identifiable {
         switch kind {
         case .cpu: return String(localized: "CPU at \(formatter.percent(peak))")
         case .memory: return String(localized: "Memory pressure \(formatter.percent(peak))")
-        case .heat: return String(localized: "Running hot, \(formatter.temperature(peak))")
+        case .heat: return String(localized: "High temperature: \(formatter.temperature(peak))")
         }
     }
 }
@@ -133,6 +133,20 @@ enum PanelEvents {
     }
 }
 
+/// The processes busiest today, worked out again only when the history has moved on.
+final class PanelLeadersCache {
+    private var revision: UInt64?
+    private var cached: [(name: String, buckets: Int)] = []
+
+    func leaders(in day: MinuteHistory, revision: UInt64) -> [(name: String, buckets: Int)] {
+        if self.revision != revision {
+            cached = day.leaders(.cpu, count: 4)
+            self.revision = revision
+        }
+        return cached
+    }
+}
+
 final class PanelEventsCache {
     private var revision: UInt64?
     private var cached: [PanelEvent] = []
@@ -195,6 +209,7 @@ struct PanelTodayCard: View {
     /// keeps up as the day moves.
     @State private var cursor: CGFloat?
     @State private var eventsCache = PanelEventsCache()
+    @State private var leadersCache = PanelLeadersCache()
 
     private static let plotHeight: CGFloat = 52
     private static let pin: CGFloat = 13
@@ -209,7 +224,7 @@ struct PanelTodayCard: View {
             HStack(alignment: .firstTextBaseline) {
                 PanelSectionLabel("CPU, last 24 hours")
                 Spacer()
-                Text(events.isEmpty ? String(localized: "Nothing notable")
+                Text(events.isEmpty ? String(localized: "No warnings")
                      : events.count == 1 ? String(localized: "1 event")
                      : String(localized: "\(events.count) events"))
                     .font(Design.Text.caption)
@@ -235,6 +250,7 @@ struct PanelTodayCard: View {
                     ForEach(Array(events.enumerated()), id: \.element.id) { index, event in
                         eventRow(event, number: index + 1)
                     }
+                    busiest(besides: events.count)
                     Spacer(minLength: 0)
                     Text("Point at the chart to see any minute of the day.")
                         .font(Design.Text.caption)
@@ -320,6 +336,31 @@ struct PanelTodayCard: View {
             }
         }
         .accessibilityHidden(true)
+    }
+
+    /// The room the day's events leave: the processes that were on top in the most minutes.
+    @ViewBuilder
+    private func busiest(besides events: Int) -> some View {
+        let room = Int((Self.detailHeight - 36 - CGFloat(events) * 20) / 17)
+        let leaders = leadersCache.leaders(in: engine.dayHistory, revision: engine.dayHistoryRevision)
+        if room > 0, !leaders.isEmpty {
+            PanelSectionLabel("Most active processes").padding(.top, Design.Space.xs)
+            ForEach(leaders.prefix(room), id: \.name) { app in
+                HStack(spacing: Design.Space.m) {
+                    Text(verbatim: app.name)
+                        .font(Design.Text.label)
+                        .foregroundStyle(Design.Palette.primaryText)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    Spacer(minLength: 0)
+                    Text(formatter.uptime(TimeInterval(app.buckets) * engine.dayHistory.bucketDuration))
+                        .font(Design.Text.caption.monospacedDigit())
+                        .foregroundStyle(Design.Palette.secondaryText)
+                }
+                .frame(height: 15)
+                .accessibilityElement(children: .combine)
+            }
+        }
     }
 
     private func eventRow(_ event: PanelEvent, number n: Int) -> some View {

@@ -20,17 +20,18 @@ struct PanelPane: View {
             } header: {
                 Text("Status Line")
             } footer: {
-                SettingsFootnote("The first line of Now: what needs attention, or that nothing does.")
+                SettingsFootnote("The first line of Now. It shows what needs attention.")
             }
 
             Section {
                 Toggle("Today", isOn: settings.binding(\.panel.showsToday))
                 Toggle("Chip", isOn: settings.binding(\.panel.showsLiveChip))
                 Toggle("Tools", isOn: settings.binding(\.panel.showsTools))
+                Toggle("Extras", isOn: settings.binding(\.panel.showsExtras))
             } header: {
                 Text("Tabs")
             } footer: {
-                SettingsFootnote("A tool that is on stays on when its tab is hidden.")
+                SettingsFootnote("A tool or an extra that is on stays on when its tab is hidden.")
             }
 
             Section {
@@ -67,22 +68,19 @@ struct PanelPane: View {
 
     /// Which modules are in the panel, and in what order: the panel's own drag, in a list.
     private var modules: some View {
-        SettingsListBox {
-            ArrangeList(items: panel.orderedModules, rowHeight: 30, font: .body,
-                        entry: { module in
-                            let shown = !panel.hiddenModules.contains(module)
-                            // An empty Now tab is a panel with nothing in it.
-                            return .init(title: module.label, symbol: module.symbolName, isOn: shown,
-                                         isLocked: shown && panel.visibleModules == [module])
-                        },
-                        toggle: { module in
-                            settings.update {
-                                if $0.panel.hiddenModules.remove(module) == nil { $0.panel.hiddenModules.insert(module) }
-                            }
-                        },
-                        reorder: { order in settings.update { $0.panel.moduleOrder = order } })
-                .padding(Design.Space.xxs)
-        }
+        ArrangeList(items: panel.orderedModules, rowHeight: 30, font: .body,
+                    entry: { module in
+                        let shown = !panel.hiddenModules.contains(module)
+                        // An empty Now tab is a panel with nothing in it.
+                        return .init(title: module.label, symbol: module.symbolName, isOn: shown,
+                                     isLocked: shown && panel.visibleModules == [module])
+                    },
+                    toggle: { module in
+                        settings.update {
+                            if $0.panel.hiddenModules.remove(module) == nil { $0.panel.hiddenModules.insert(module) }
+                        }
+                    },
+                    reorder: { order in settings.update { $0.panel.moduleOrder = order } })
     }
 
     private func hasDetail(_ module: PanelModule) -> Bool {

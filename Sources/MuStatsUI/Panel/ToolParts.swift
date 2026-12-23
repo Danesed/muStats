@@ -6,13 +6,35 @@ import MuStatsKit
 struct ToolCard<Content: View>: View {
     @ViewBuilder var content: Content
 
+    @State private var isHovering = false
+    @Environment(\.toolIsCompact) private var isCompact
+    @Environment(\.toolExpansion) private var expansion
+
     var body: some View {
         VStack(alignment: .leading, spacing: Design.Space.m) { content }
             .padding(.horizontal, Design.Space.l)
             .padding(.vertical, 10)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            // Centred in height: beside a taller tile, a short one does not hang from the top.
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            .background { if isCompact, let expansion { expander(expansion) } }
             .cardSurface()
             .accessibilityElement(children: .contain)
+    }
+
+    /// The whole tile, under its content, shows and hides the slider. Only the disc is above
+    /// it: the disc is what turns the tool on, and it is small so that no press does it by
+    /// accident.
+    private func expander(_ expansion: ToolExpansion) -> some View {
+        Button(action: expansion.toggle) {
+            Rectangle()
+                .fill(Design.Palette.controlFill.opacity(isHovering ? 0.5 : 0))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(PressableButtonStyle(scale: 1))
+        .onHover { isHovering = $0 }
+        .clipShape(RoundedRectangle(cornerRadius: Design.Radius.card + 2, style: .continuous))
+        .help(expansion.isOpen ? "Hide the slider" : "Show the slider")
+        .accessibilityLabel(expansion.isOpen ? "Hide the slider" : "Show the slider")
     }
 }
 
@@ -38,7 +60,7 @@ struct ToolBadge: View {
 }
 
 /// The top of a tool: its badge, its name, and what it is doing now. With an `action` the
-/// badge and the words are one button that switches the tool.
+/// badge switches the tool.
 struct ToolHeader<Aside: View>: View {
     let symbol: String
     let title: String
@@ -46,38 +68,73 @@ struct ToolHeader<Aside: View>: View {
     var detail: String?
     let lit: Bool
     var help: String?
+    /// A tool that does one thing, and is not on or off, is a button all over.
+    var isWhole = false
     var action: (() -> Void)?
     @ViewBuilder var aside: Aside
 
     @State private var isHovering = false
+    @Environment(\.toolIsCompact) private var isCompact
+    @Environment(\.toolExpansion) private var expansion
+    @Environment(\.toolHeaderIsAbove) private var isAbove
 
     var body: some View {
+        if !isAbove { header }
+    }
+
+    private var header: some View {
         HStack(alignment: .center, spacing: Design.Space.m) {
-            if let action {
-                Button {
-                    action()
-                } label: {
-                    face.contentShape(Rectangle())
+            if let action, isWhole {
+                Button(action: action) {
+                    HStack(spacing: Design.Space.m) { badge; words }.contentShape(Rectangle())
                 }
                 .buttonStyle(PressableButtonStyle(scale: 0.97))
                 .onHover { isHovering = $0 }
-                .help(help.map { Text(localizing: $0) } ?? Text(verbatim: ""))
+                .help(helpText)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(Text(localizing: title))
                 .accessibilityValue(Text(verbatim: value))
-                .accessibilityAddTraits(.isToggle)
+                .accessibilityAddTraits(.isButton)
                 .accessibilityAction(.default, action)
+            } else if let action {
+                // Only the disc switches: a press on the words is not a wish to turn it on.
+                Button(action: action) { badge.contentShape(Circle()) }
+                    .buttonStyle(PressableButtonStyle())
+                    .onHover { isHovering = $0 }
+                    .help(helpText)
+                    .accessibilityLabel(Text(localizing: title))
+                    .accessibilityValue(Text(verbatim: value))
+                    .accessibilityAddTraits(.isToggle)
+                Group {
+                    words
+                    if isCompact, let expansion { arrow(expansion) }
+                }
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
             } else {
-                face.accessibilityElement(children: .combine)
+                HStack(spacing: Design.Space.m) { badge; words }.accessibilityElement(children: .combine)
             }
-            aside
+            if !isCompact { aside }
         }
     }
 
-    private var face: some View {
-        HStack(alignment: .center, spacing: Design.Space.m) {
-            ToolBadge(symbol: symbol, lit: lit)
-                .brightness(isHovering ? 0.06 : 0)
+    private var helpText: Text { help.map { Text(localizing: $0) } ?? Text(verbatim: "") }
+
+    private func arrow(_ expansion: ToolExpansion) -> some View {
+        Image(systemName: "chevron.down")
+            .font(.system(size: 9, weight: .bold))
+            .foregroundStyle(Design.Palette.secondaryText)
+            .rotationEffect(.degrees(expansion.isOpen ? 180 : 0))
+            .frame(width: 22, height: 22)
+            .background(Design.Palette.controlFill, in: Circle())
+    }
+
+    private var badge: some View {
+        ToolBadge(symbol: symbol, lit: lit).brightness(isHovering ? 0.06 : 0)
+    }
+
+    private var words: some View {
+        HStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 0) {
                 Text(localizing: title)
                     .font(Design.Text.label)
@@ -87,7 +144,8 @@ struct ToolHeader<Aside: View>: View {
                         .font(.system(size: 13, weight: .semibold).monospacedDigit())
                         .foregroundStyle(Design.Palette.primaryText)
                         .contentTransition(.numericText())
-                    if let detail {
+                        .minimumScaleFactor(0.85)
+                    if let detail, !isCompact {
                         Text(verbatim: detail)
                             .font(Design.Text.label.monospacedDigit())
                             .foregroundStyle(Design.Palette.secondaryText)
@@ -103,9 +161,9 @@ struct ToolHeader<Aside: View>: View {
 
 extension ToolHeader where Aside == EmptyView {
     init(symbol: String, title: String, value: String, detail: String? = nil, lit: Bool,
-         help: String? = nil, action: (() -> Void)? = nil) {
+         help: String? = nil, isWhole: Bool = false, action: (() -> Void)? = nil) {
         self.init(symbol: symbol, title: title, value: value, detail: detail, lit: lit,
-                  help: help, action: action) { EmptyView() }
+                  help: help, isWhole: isWhole, action: action) { EmptyView() }
     }
 }
 

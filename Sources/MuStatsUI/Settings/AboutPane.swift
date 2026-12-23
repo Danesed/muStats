@@ -56,7 +56,7 @@ struct AboutPane: View {
                                            ? "Relaunches μStats into the new version"
                                            : "Opens the updater to install it")
                         Button("Skip This Version") { updater?.skipPending() }
-                            .help("You will still be offered the next one.")
+                            .help("μStats will show you the next version.")
                     } else {
                         Button("Check Now") { updater?.checkQuietly() }
                             .disabled(updater?.canCheck != true)
