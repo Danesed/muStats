@@ -267,6 +267,8 @@ public struct WiFiInfo: Sendable, Equatable, Hashable {
     public var band: String?
     public var transmitRateMbps: Double?
     public var security: String?
+    /// The Mac is on the hotspot of a phone. Known only while the menu bar shows Wi-Fi.
+    public var isHotspot = false
 
     public init(ssid: String? = nil, bssid: String? = nil, rssi: Int? = nil, noise: Int? = nil,
                 channel: Int? = nil, band: String? = nil, transmitRateMbps: Double? = nil,

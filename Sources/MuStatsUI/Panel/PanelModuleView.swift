@@ -167,7 +167,7 @@ struct PanelModuleView: View {
         // spoken value all read it.
         let summary = PanelSummary.make(for: module, engine: engine, formatter: formatter)
         return Button(action: toggleCollapsed) {
-          VStack(spacing: 3) {
+          VStack(spacing: Design.Space.xs) {
             HStack(spacing: Design.Space.m) {
                 Image(systemName: "chevron.right")
                     .font(Design.Text.micro.weight(.semibold))
@@ -203,6 +203,8 @@ struct PanelModuleView: View {
                     // Starts under the name, the way a list's rules start under its
                     // text: the glyph column stays clear and the bars share one origin.
                     .padding(.leading, Self.gaugeInset)
+                    // Off the edge of the card, and nearer its own row than the next.
+                    .padding(.bottom, Design.Space.s)
                     .transition(.opacity)
             }
           }

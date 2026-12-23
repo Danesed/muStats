@@ -83,7 +83,7 @@ public enum MenuBarMetric: String, Sendable, Codable, CaseIterable, Equatable, H
     case cpuUsage, cpuTemperature, cpuFrequency
     case memoryUsage, memoryPressure
     case gpuUsage
-    case networkThroughput, networkUpload, networkDownload
+    case networkThroughput, networkUpload, networkDownload, wifi
     case diskActivity, diskFree, diskUsage
     case battery, batteryTime, systemPower
     case fanSpeed
@@ -100,6 +100,7 @@ public enum MenuBarMetric: String, Sendable, Codable, CaseIterable, Equatable, H
         case .networkThroughput: return "Network (Up & Down)"
         case .networkUpload: return "Network Upload"
         case .networkDownload: return "Network Download"
+        case .wifi: return "Wi-Fi"
         case .diskActivity: return "Disk Activity"
         case .diskFree: return "Disk Free"
         case .diskUsage: return "Disk Usage"
@@ -118,7 +119,7 @@ public enum MenuBarMetric: String, Sendable, Codable, CaseIterable, Equatable, H
         case .cpuTemperature, .fanSpeed: return .thermal
         case .memoryUsage, .memoryPressure: return .memory
         case .gpuUsage: return .gpu
-        case .networkThroughput, .networkUpload, .networkDownload: return .network
+        case .networkThroughput, .networkUpload, .networkDownload, .wifi: return .network
         case .diskActivity, .diskFree, .diskUsage: return .disk
         case .battery, .batteryTime, .systemPower: return .power
         case .uptime: return .system
@@ -135,7 +136,7 @@ public enum MenuBarMetric: String, Sendable, Codable, CaseIterable, Equatable, H
         case .memoryUsage, .memoryPressure: return 1
         case .battery, .batteryTime, .systemPower: return 2
         case .diskActivity, .diskFree, .diskUsage: return 3
-        case .networkThroughput, .networkUpload, .networkDownload: return 4
+        case .networkThroughput, .networkUpload, .networkDownload, .wifi: return 4
         }
     }
 
@@ -171,6 +172,8 @@ public enum MenuBarMetric: String, Sendable, Codable, CaseIterable, Equatable, H
             // The only metric the system's own indicator can draw, and the one it
             // should draw by default, so it leads the list.
             return [.battery] + MenuBarDisplayStyle.general
+        case .wifi:
+            return [.wifi, .text]
         case .networkThroughput:
             // The readout that is already two directions, so it is the one the
             // two lights can stand in for — and a pair is the only thing the
@@ -183,7 +186,7 @@ public enum MenuBarMetric: String, Sendable, Codable, CaseIterable, Equatable, H
         case .cpuUsage, .gpuUsage, .memoryUsage, .memoryPressure, .diskUsage:
             // The readouts that are a fraction of a known ceiling, which is the only
             // thing a fill level can honestly draw.
-            return MenuBarDisplayStyle.general + [.bar]
+            return MenuBarDisplayStyle.general + [.bar, .solidBar]
         default:
             return MenuBarDisplayStyle.general
         }
@@ -204,8 +207,11 @@ public enum MenuBarDisplayStyle: String, Sendable, Codable, CaseIterable, Equata
     case textAndGraph
     case iconAndText
     case battery
+    case wifi
     case statusDot
     case bar
+    /// The same level with no outline: thinner, and solid.
+    case solidBar
     /// A paired readout drawn as two stacked rows — glyphs in one shared column,
     /// values right-aligned beside them — instead of both directions on one line.
     case stackedPair
@@ -222,8 +228,10 @@ public enum MenuBarDisplayStyle: String, Sendable, Codable, CaseIterable, Equata
         case .textAndGraph: return "Text & Graph"
         case .iconAndText: return "Icon & Text"
         case .battery: return "Battery Indicator"
+        case .wifi: return "Wi-Fi Indicator"
         case .statusDot: return "Status Dot"
-        case .bar: return "Compact Bar"
+        case .bar: return "Pill"
+        case .solidBar: return "Bar"
         case .stackedPair: return "Stacked Pair"
         }
     }
@@ -236,8 +244,8 @@ public enum MenuBarDisplayStyle: String, Sendable, Codable, CaseIterable, Equata
     /// would be a third.
     public var supportsCaption: Bool {
         switch self {
-        case .text, .graph, .miniGraph, .textAndGraph, .bar: return true
-        case .iconAndText, .battery, .statusDot, .stackedPair: return false
+        case .text, .graph, .miniGraph, .textAndGraph, .bar, .solidBar: return true
+        case .iconAndText, .battery, .wifi, .statusDot, .stackedPair: return false
         }
     }
 
@@ -302,6 +310,11 @@ public struct MenuBarSettings: Sendable, Codable, Equatable {
     /// people put a battery in a second status item at all; off, the indicator is the
     /// bare shape, as the system draws it until you ask for the number.
     public var showsBatteryPercentage: Bool
+    /// Which drawing the battery indicator is.
+    public var batteryLook: BatteryLook
+    /// Which drawing the Wi-Fi indicator is, and whether the signal is also a number.
+    public var wifiLook: WiFiLook
+    public var showsWiFiPercentage: Bool
     /// Up to three concentric rings in place of every readout, in the manner of the
     /// Activity rings: each fills with one reading.
     public var showsRings: Bool
@@ -318,6 +331,8 @@ public struct MenuBarSettings: Sendable, Codable, Equatable {
     /// the fan speed. On by default, because a Mac held awake or fans held up are
     /// states worth seeing without opening the panel; a tool that is off draws nothing.
     public var showsActiveTools: Bool
+    /// The pills come before the readouts, and not after them.
+    public var toolsLead: Bool
     /// The cup and the fan inside the tool pills. Off, a pill is its text alone:
     /// "2h 59", "40%", the narrowest a pill can be.
     public var showsToolIcons: Bool
@@ -345,21 +360,29 @@ public struct MenuBarSettings: Sendable, Codable, Equatable {
                 usesCombinedItem: Bool = true,
                 isVisible: Bool = true,
                 showsBatteryPercentage: Bool = true,
+                batteryLook: BatteryLook = .system,
+                wifiLook: WiFiLook = .system,
+                showsWiFiPercentage: Bool = false,
                 showsRings: Bool = false,
                 ringMetrics: [MenuBarMetric] = MenuBarSettings.defaultRingMetrics,
                 ringColors: RingColors = .aurora,
                 customRingColors: [ThemeColor?] = [],
                 showsActiveTools: Bool = true,
+                toolsLead: Bool = false,
                 showsToolIcons: Bool = true) {
         self.items = items
         self.usesCombinedItem = usesCombinedItem
         self.isVisible = isVisible
         self.showsBatteryPercentage = showsBatteryPercentage
+        self.batteryLook = batteryLook
+        self.wifiLook = wifiLook
+        self.showsWiFiPercentage = showsWiFiPercentage
         self.showsRings = showsRings
         self.ringMetrics = MenuBarSettings.sanitizedRings(ringMetrics)
         self.ringColors = ringColors
         self.customRingColors = MenuBarSettings.sanitizedRingColors(customRingColors)
         self.showsActiveTools = showsActiveTools
+        self.toolsLead = toolsLead
         self.showsToolIcons = showsToolIcons
     }
 
@@ -404,8 +427,8 @@ public struct MenuBarSettings: Sendable, Codable, Equatable {
     public var enabledItems: [MenuBarItemConfig] { items.filter(\.isEnabled) }
 
     private enum CodingKeys: String, CodingKey {
-        case items, usesCombinedItem, isVisible, showsBatteryPercentage, showsRings, ringMetrics
-        case ringColors, customRingColors, showsActiveTools, showsToolIcons
+        case items, usesCombinedItem, isVisible, showsBatteryPercentage, batteryLook, wifiLook, showsWiFiPercentage, showsRings, ringMetrics
+        case ringColors, customRingColors, showsActiveTools, toolsLead, showsToolIcons
     }
 
     /// Files written before the packing settings were removed still load: the keys
@@ -419,11 +442,15 @@ public struct MenuBarSettings: Sendable, Codable, Equatable {
         usesCombinedItem = c.value(.usesCombinedItem, or: true)
         isVisible = c.value(.isVisible, or: true)
         showsBatteryPercentage = c.value(.showsBatteryPercentage, or: true)
+        batteryLook = c.value(.batteryLook, or: .system)
+        wifiLook = c.value(.wifiLook, or: .system)
+        showsWiFiPercentage = c.value(.showsWiFiPercentage, or: false)
         showsRings = c.value(.showsRings, or: false)
         ringMetrics = MenuBarSettings.sanitizedRings(c.value(.ringMetrics, or: MenuBarSettings.defaultRingMetrics))
         ringColors = c.value(.ringColors, or: RingColors.aurora)
         customRingColors = MenuBarSettings.sanitizedRingColors(c.value(.customRingColors, or: []))
         showsActiveTools = c.value(.showsActiveTools, or: true)
+        toolsLead = c.value(.toolsLead, or: false)
         showsToolIcons = c.value(.showsToolIcons, or: true)
     }
 }
@@ -697,6 +724,17 @@ public struct PanelSettings: Sendable, Codable, Equatable {
     public var extraOrder: [PanelExtra]
     public var hiddenExtras: Set<PanelExtra>
 
+    /// The same for the pieces of Today and of Chip.
+    public var todayOrder: [TodayPart]
+    public var hiddenToday: Set<TodayPart>
+    public var chipOrder: [ChipPart]
+    public var hiddenChip: Set<ChipPart>
+
+    public var orderedToday: [TodayPart] { Self.ordered(todayOrder) }
+    public var visibleToday: [TodayPart] { orderedToday.filter { !hiddenToday.contains($0) } }
+    public var orderedChip: [ChipPart] { Self.ordered(chipOrder) }
+    public var visibleChip: [ChipPart] { orderedChip.filter { !hiddenChip.contains($0) } }
+
     public var orderedExtras: [PanelExtra] { Self.ordered(extraOrder) }
     public var visibleExtras: [PanelExtra] { orderedExtras.filter { !hiddenExtras.contains($0) } }
     /// A tab with nothing in it is not offered.
@@ -736,7 +774,11 @@ public struct PanelSettings: Sendable, Codable, Equatable {
                 hiddenTools: Set<PanelTool> = [],
                 toolSizes: [PanelTool: ToolSize] = [:],
                 extraOrder: [PanelExtra] = [],
-                hiddenExtras: Set<PanelExtra> = []) {
+                hiddenExtras: Set<PanelExtra> = [],
+                todayOrder: [TodayPart] = [],
+                hiddenToday: Set<TodayPart> = [],
+                chipOrder: [ChipPart] = [],
+                hiddenChip: Set<ChipPart> = []) {
         self.collapsedModules = Self.accordion(collapsedModules)
         self.showsHistoryChart = showsHistoryChart
         self.defaultHistoryRange = defaultHistoryRange
@@ -757,6 +799,10 @@ public struct PanelSettings: Sendable, Codable, Equatable {
         self.toolSizes = toolSizes
         self.extraOrder = extraOrder
         self.hiddenExtras = hiddenExtras
+        self.todayOrder = todayOrder
+        self.hiddenToday = hiddenToday
+        self.chipOrder = chipOrder
+        self.hiddenChip = hiddenChip
     }
 
     /// The collapsed set after a click on `module`'s header.
@@ -834,6 +880,7 @@ public struct PanelSettings: Sendable, Codable, Equatable {
         case collapsedModules, showsHistoryChart, defaultHistoryRange, showsAlertColors, moduleOrder, showsToday
         case showsDeveloperTools, showsLiveChip, showsTools, showsExtras, showsGauges, opensOnAlert, statusLine, hiddenModules, hiddenElements
         case toolOrder, hiddenTools, toolSizes, extraOrder, hiddenExtras
+        case todayOrder, hiddenToday, chipOrder, hiddenChip
     }
 
     /// Decoded leniently, and settings files written before the panel pane was removed
@@ -865,6 +912,10 @@ public struct PanelSettings: Sendable, Codable, Equatable {
         hiddenTools = Set(known(.hiddenTools))
         extraOrder = known(.extraOrder)
         hiddenExtras = Set(known(.hiddenExtras))
+        todayOrder = known(.todayOrder)
+        hiddenToday = Set(known(.hiddenToday))
+        chipOrder = known(.chipOrder)
+        hiddenChip = Set(known(.hiddenChip))
         let sizes = (try? c.decodeIfPresent([String: String].self, forKey: .toolSizes)) ?? [:]
         toolSizes = Dictionary(uniqueKeysWithValues: sizes.compactMap { name, size in
             PanelTool(rawValue: name).flatMap { tool in ToolSize(rawValue: size).map { (tool, $0) } }

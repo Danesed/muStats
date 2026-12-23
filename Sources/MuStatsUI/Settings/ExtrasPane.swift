@@ -8,27 +8,11 @@ struct ExtrasPane: View {
 
     @State private var hidesIcons = false
 
-    private var panel: PanelSettings { settings.settings.panel }
-
     var body: some View {
         Form {
-            Section {
-                Toggle("Show the Extras tab", isOn: settings.binding(\.panel.showsExtras))
-                ArrangeList(items: panel.orderedExtras, rowHeight: 30, font: .body,
-                            entry: { .init(title: $0.label, symbol: $0.symbolName,
-                                           isOn: !panel.hiddenExtras.contains($0), isLocked: false) },
-                            toggle: { extra in
-                                settings.update {
-                                    if $0.panel.hiddenExtras.remove(extra) == nil { $0.panel.hiddenExtras.insert(extra) }
-                                }
-                            },
-                            reorder: { order in settings.update { $0.panel.extraOrder = order } })
-                    .disabled(!panel.showsExtras)
-                    .opacity(panel.showsExtras ? 1 : 0.5)
-            } header: {
-                Text("Extras in the Panel")
-            } footer: {
-                SettingsFootnote("Click to show or hide. Drag to reorder.")
+            PanelTabSections(isShown: settings.binding(\.panel.showsExtras)) {
+                PanelElementList(settings: settings, items: settings.settings.panel.orderedExtras,
+                                 hidden: \.hiddenExtras, order: \.extraOrder) { ($0.label, $0.symbolName) }
             }
 
             Section {

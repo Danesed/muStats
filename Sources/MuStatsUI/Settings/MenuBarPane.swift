@@ -78,11 +78,16 @@ struct MenuBarPane: View {
                 }
                 Toggle("Show active tools", isOn: settings.binding(\.menuBar.showsActiveTools))
                     .disabled(!isVisible)
+                Picker("Position", selection: settings.binding(\.menuBar.toolsLead)) {
+                    Text("Left of the readouts").tag(true)
+                    Text("Right of the readouts").tag(false)
+                }
+                .disabled(!isVisible || !settings.settings.menuBar.showsActiveTools)
                 Toggle("Icons in the tool pills", isOn: settings.binding(\.menuBar.showsToolIcons))
                     .disabled(!isVisible || !settings.settings.menuBar.showsActiveTools)
             } footer: {
                 VStack(alignment: .leading, spacing: Design.Space.xs) {
-                    SettingsFootnote("A pill at the end of the readouts for each tool that is on.")
+                    SettingsFootnote("A pill beside the readouts for each tool that is on.")
                     if settings.settings.menuBar.showsRings {
                         SettingsFootnote("A reading on a ring is not repeated beside it. Ring colours are in Appearance.")
                     }
@@ -116,12 +121,28 @@ struct MenuBarPane: View {
 
             if items.contains(where: { $0.isEnabled && $0.style == .battery }) {
                 Section {
-                    Toggle("Show percentage inside the battery",
-                           isOn: settings.binding(\.menuBar.showsBatteryPercentage))
+                    BatteryLookPicker(look: settings.binding(\.menuBar.batteryLook),
+                                      showsPercentage: settings.settings.menuBar.showsBatteryPercentage)
+                    Toggle("Show percentage", isOn: settings.binding(\.menuBar.showsBatteryPercentage))
+                        .disabled(settings.settings.menuBar.batteryLook.needsPercentage)
                 } header: {
                     Text("Battery")
                 } footer: {
-                    SettingsFootnote("On a charger it shows the bolt or the plug instead.")
+                    SettingsFootnote("Each one is shown on battery and on the charger.")
+                }
+                .disabled(!isVisible)
+            }
+
+            if items.contains(where: { $0.isEnabled && $0.style == .wifi }) {
+                Section {
+                    WiFiLookPicker(look: settings.binding(\.menuBar.wifiLook),
+                                   showsPercentage: settings.settings.menuBar.showsWiFiPercentage)
+                    Toggle("Show percentage", isOn: settings.binding(\.menuBar.showsWiFiPercentage))
+                        .disabled(settings.settings.menuBar.wifiLook.needsPercentage)
+                } header: {
+                    Text("Wi-Fi")
+                } footer: {
+                    SettingsFootnote("Each one is shown on Wi-Fi and on the hotspot of an iPhone.")
                 }
                 .disabled(!isVisible)
             }
@@ -274,7 +295,7 @@ struct MenuBarPane: View {
     /// says what it will actually put on screen, and where: a bar stacks its caption
     /// beside it, the rest put it above the number.
     private func captionToggleTitle(for item: MenuBarItemConfig) -> String {
-        if item.style == .bar {
+        if item.style == .bar || item.style == .solidBar {
             let label = MenuBarRenderModel.sideCaptionText(for: item.metric) ?? item.metric.label
             return "Show \"\(label)\" beside the bar"
         }

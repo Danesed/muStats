@@ -394,7 +394,8 @@ public final class MetricsEngine {
                           enabledSources: currentRequiredSources,
                           publicIPLookupEnabled: s.general.fetchesPublicIP,
                           livePanel: s.general.livePanel,
-                          diskIOEnabled: s.menuBar.readoutsBesideRings.contains { $0.metric == .diskActivity }))
+                          diskIOEnabled: s.menuBar.readoutsBesideRings.contains { $0.metric == .diskActivity },
+                          wifiSignalEnabled: s.menuBar.readoutsBesideRings.contains { $0.metric == .wifi }))
         // Turning the pause off has to resume sampling now, not at whatever UI
         // transition happens to call `updateActivity` next.
         updateActivity()

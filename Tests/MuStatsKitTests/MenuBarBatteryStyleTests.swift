@@ -217,55 +217,21 @@ struct BatteryRenderModelTests {
     }
 }
 
-@Suite("The icon styles' battery glyph says level and charging")
+@Suite("The icon styles' battery says level and charging")
 struct BatteryIconTests {
 
-    private func icon(percent: Double, charging: Bool,
-                      metric: MenuBarMetric = .battery) -> String? {
-        var snapshot = SnapshotFixtures.nominal
-        snapshot.power = .value(SnapshotFixtures.power(percent: percent, charging: charging))
-        let config = MenuBarItemConfig(metric: metric, style: .iconAndText,
-                                       showsCaption: false)
-        let model = MenuBarRenderModel(
-            snapshot: snapshot, history: SnapshotFixtures.history(),
-            settings: Settings(menuBar: MenuBarSettings(items: [config])),
-            isStale: false)
-        return model.items[0].symbolName
-    }
-
-    @Test("charging takes the plug, whatever the level")
-    func chargingShowsThePlug() {
-        #expect(icon(percent: 34, charging: true) == "powerplug")
-        #expect(icon(percent: 90, charging: true) == "powerplug")
-    }
-
-    @Test("the level follows the quarters macOS ships glyphs for")
-    func levelFollowsQuarters() {
-        #expect(icon(percent: 5, charging: false) == "battery.0percent")
-        #expect(icon(percent: 30, charging: false) == "battery.25percent")
-        #expect(icon(percent: 55, charging: false) == "battery.50percent")
-        #expect(icon(percent: 80, charging: false) == "battery.75percent")
-        #expect(icon(percent: 96, charging: false) == "battery.100percent")
-    }
-
-    @Test("battery Time Remaining shows the same live icon")
-    func timeRemainingSharesTheIcon() {
-        #expect(icon(percent: 40, charging: true, metric: .batteryTime)
-                == "powerplug")
-    }
-
-    @Test("plugged in but not charging takes the plug, like the system's own")
-    func pluggedNotChargingShowsThePlug() {
-        var snapshot = SnapshotFixtures.nominal
-        snapshot.power = .value(PowerSnapshot(hasBattery: true, percentage: 100,
-                                             isCharging: false, isPluggedIn: true,
-                                             isFullyCharged: true))
-        let config = MenuBarItemConfig(metric: .battery, style: .iconAndText)
-        let model = MenuBarRenderModel(
-            snapshot: snapshot, history: SnapshotFixtures.history(),
-            settings: Settings(menuBar: MenuBarSettings(items: [config])),
-            isStale: false)
-        #expect(model.items[0].symbolName == "powerplug")
+    @Test("the icon is the battery itself, at its charge, and never the user's other drawing")
+    func iconIsTheBattery() {
+        for metric in [MenuBarMetric.battery, .batteryTime] {
+            var menuBar = MenuBarSettings(items: [MenuBarItemConfig(metric: metric, style: .iconAndText)])
+            menuBar.batteryLook = .ring
+            var snapshot = SnapshotFixtures.nominal
+            snapshot.power = .value(SnapshotFixtures.power(percent: 40, charging: true))
+            let item = MenuBarRenderModel(snapshot: snapshot, history: SnapshotFixtures.history(),
+                                          settings: Settings(menuBar: menuBar), isStale: false).items[0]
+            #expect(item.symbolName == nil && item.batteryCharge == 0.4 && item.isBatteryCharging)
+            #expect(item.batteryLook == .system && item.batteryValueText == nil)
+        }
     }
 
     @Test("with an icon the number steps aside for the plug while charging")
@@ -350,6 +316,55 @@ struct BatteryDrawingTests {
     /// knocked out of the fill — at both backing scales and in both appearances.
     /// It cannot judge how it looks; it can prove that every state produces pixels
     /// instead of trapping or coming back blank.
+    @Test("Low Power Mode is carried, so the battery can turn yellow")
+    func lowPowerMode() {
+        var snapshot = SnapshotFixtures.nominal
+        var power = SnapshotFixtures.power(percent: 60, charging: false)
+        #expect(!model(snapshot).items[0].isBatterySaving)
+        power.isLowPowerMode = true
+        snapshot.power = .value(power)
+        #expect(model(snapshot).items[0].isBatterySaving)
+    }
+
+    @Test("every drawing holds its width and leaves ink, with and without the percentage", arguments: BatteryLook.allCases)
+    func everyLook(look: BatteryLook) throws {
+        for digits in [true, false] {
+            var widths: Set<CGFloat> = []
+            for (percent, charging, plugged) in [(0.0, false, false), (7, false, false), (65, true, true), (80, false, true), (100, false, true)] {
+                var snapshot = SnapshotFixtures.nominal
+                var power = SnapshotFixtures.power(percent: percent, charging: charging)
+                power.isPluggedIn = plugged
+                snapshot.power = .value(power)
+                var menuBar = MenuBarSettings(items: [MenuBarItemConfig(metric: .battery, style: .battery)])
+                menuBar.batteryLook = look
+                menuBar.showsBatteryPercentage = digits
+                let view = MenuBarContentView(frame: .zero)
+                view.update(with: MenuBarRenderModel(snapshot: snapshot, history: SnapshotFixtures.history(),
+                                                     settings: Settings(menuBar: menuBar), isStale: false))
+                view.frame.size = view.intrinsicContentSize
+                widths.insert(view.frame.width)
+                let rep = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+                view.cacheDisplay(in: view.bounds, to: rep)
+                let inked = (0..<rep.pixelsWide).contains { x in
+                    (0..<rep.pixelsHigh).contains { y in (rep.colorAt(x: x, y: y)?.alphaComponent ?? 0) > 0.2 }
+                }
+                #expect(inked, "\(look) at \(percent)% drew nothing")
+            }
+            #expect(widths.count == 1, "\(look) moved: \(widths)")
+        }
+    }
+
+    @Test("the outlined battery of older systems and the solid one of macOS 27 both draw")
+    func bothLooksDraw() throws {
+        let look = MenuBarContentView.drawsSolidBattery
+        defer { MenuBarContentView.drawsSolidBattery = look }
+        for solid in [false, true] {
+            MenuBarContentView.drawsSolidBattery = solid
+            widthIsFixed()
+            try rendersEveryState()
+        }
+    }
+
     @Test("every battery state renders at both scales in both appearances")
     func rendersEveryState() throws {
         let directory = FileManager.default.temporaryDirectory

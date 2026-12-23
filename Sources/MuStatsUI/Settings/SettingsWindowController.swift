@@ -222,6 +222,14 @@ struct SettingsRootView: View {
                             .padding(.vertical, Design.Space.xs)
                             .accessibilityHidden(true)
                     }
+                    if let title = item.groupTitle {
+                        Text(localizing: title)
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(Design.Palette.secondaryText)
+                            .padding(.horizontal, Design.Space.m)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .accessibilityAddTraits(.isHeader)
+                    }
                     Button {
                         tab = item
                     } label: {
@@ -293,6 +301,8 @@ struct SettingsRootView: View {
         case .notifications: NotificationsPane(settings: settings, engine: engine,
                                                authority: authority)
         case .panel: PanelPane(settings: settings)
+        case .today: TodayPane(settings: settings)
+        case .chip: ChipPane(settings: settings)
         case .tools: ToolsPane(settings: settings, powerTools: powerTools)
         case .extras: ExtrasPane(settings: settings)
         case .shortcuts: ShortcutsPane(settings: settings)

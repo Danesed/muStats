@@ -219,48 +219,105 @@ struct PanelTodayCard: View {
     private static let detailHeight: CGFloat = 110
 
     var body: some View {
-        let events = eventsCache.events(in: engine.dayHistory, revision: engine.dayHistoryRevision)
+        let parts = settings.settings.panel.visibleToday
+        let events = parts.contains(.events)
+            ? eventsCache.events(in: engine.dayHistory, revision: engine.dayHistoryRevision) : []
         VStack(alignment: .leading, spacing: Design.Space.xs) {
-            HStack(alignment: .firstTextBaseline) {
-                PanelSectionLabel("CPU, last 24 hours")
-                Spacer()
-                Text(events.isEmpty ? String(localized: "No warnings")
-                     : events.count == 1 ? String(localized: "1 event")
-                     : String(localized: "\(events.count) events"))
-                    .font(Design.Text.caption)
-                    .foregroundStyle(Design.Palette.tertiaryText)
+            if let place = parts.firstIndex(of: .chart) {
+                // The minute under the pointer takes the room of the lists after the chart,
+                // or of the ones before it when it is last.
+                let before = Array(parts[..<place]), after = Array(parts[(place + 1)...])
+                if after.isEmpty, !before.isEmpty { detail(before, events) } else { lists(before, events) }
+                chart(events, countsEvents: parts.contains(.events))
+                if !after.isEmpty || before.isEmpty { detail(after, events) }
+            } else {
+                lists(parts, events)
             }
-            if let series = PanelModule.cpu.historySeries {
-                HistorySilhouette(series, day: engine.dayHistory,
-                                  usualFrom: settings.settings.panel.shows(.moduleUsual)
-                                      ? engine.monthHistory : nil,
-                                  tint: Design.Palette.secondaryText,
-                                  style: settings.settings.charts.style,
-                                  height: Self.plotHeight)
-                    .overlay(alignment: .topLeading) { pins(events) }
-                    .overlay { scrubber }
-                    .padding(.top, Self.pin / 2)
-                axis
-            }
-            VStack(alignment: .leading, spacing: Design.Space.xxs) {
-                if let date = cursorDate {
-                    PanelMomentCard(moment: PanelMoment(day: engine.dayHistory, at: date,
-                                                        formatter: formatter))
-                } else {
-                    ForEach(Array(events.enumerated()), id: \.element.id) { index, event in
-                        eventRow(event, number: index + 1)
-                    }
-                    busiest(besides: events.count)
-                    Spacer(minLength: 0)
-                    Text("Point at the chart to see any minute of the day.")
-                        .font(Design.Text.caption)
-                        .foregroundStyle(Design.Palette.tertiaryText)
-                }
-            }
-            .frame(height: Self.detailHeight, alignment: .top)
         }
         .padding(.horizontal, Design.Space.m)
         .padding(.vertical, Design.Space.s)
+    }
+
+    @ViewBuilder
+    private func chart(_ events: [PanelEvent], countsEvents: Bool) -> some View {
+        HStack(alignment: .firstTextBaseline) {
+            PanelSectionLabel("CPU, last 24 hours")
+            Spacer()
+            if countsEvents { count(events) }
+        }
+        if let series = PanelModule.cpu.historySeries {
+            HistorySilhouette(series, day: engine.dayHistory,
+                              usualFrom: settings.settings.panel.shows(.moduleUsual)
+                                  ? engine.monthHistory : nil,
+                              tint: Design.Palette.secondaryText,
+                              style: settings.settings.charts.style,
+                              height: Self.plotHeight)
+                .overlay(alignment: .topLeading) { pins(events) }
+                .overlay { scrubber }
+                .padding(.top, Self.pin / 2)
+            axis
+        }
+    }
+
+    private func count(_ events: [PanelEvent]) -> some View {
+        Text(events.isEmpty ? String(localized: "No warnings")
+             : events.count == 1 ? String(localized: "1 event")
+             : String(localized: "\(events.count) events"))
+            .font(Design.Text.caption)
+            .foregroundStyle(Design.Palette.tertiaryText)
+    }
+
+    /// The lists beside the chart, in a height that holds the minute under the pointer too.
+    private func detail(_ parts: [TodayPart], _ events: [PanelEvent]) -> some View {
+        VStack(alignment: .leading, spacing: Design.Space.xxs) {
+            if let date = cursorDate {
+                PanelMomentCard(moment: PanelMoment(day: engine.dayHistory, at: date,
+                                                    formatter: formatter))
+            } else {
+                ForEach(parts) { part in
+                    switch part {
+                    case .chart: EmptyView()
+                    case .events: eventRows(events)
+                    case .processes:
+                        // The room the events leave: a header, the hint and the rows.
+                        let taken = parts.contains(.events) ? events.count : 0
+                        busiest(Int((Self.detailHeight - 36 - CGFloat(taken) * 20) / 17))
+                    }
+                }
+                Spacer(minLength: 0)
+                Text("Point at the chart to see any minute of the day.")
+                    .font(Design.Text.caption)
+                    .foregroundStyle(Design.Palette.tertiaryText)
+            }
+        }
+        .frame(height: Self.detailHeight, alignment: .top)
+    }
+
+    /// The lists where there is no pointer to answer to: as tall as they are.
+    @ViewBuilder
+    private func lists(_ parts: [TodayPart], _ events: [PanelEvent]) -> some View {
+        ForEach(parts) { part in
+            VStack(alignment: .leading, spacing: Design.Space.xxs) {
+                switch part {
+                case .chart: EmptyView()
+                case .events:
+                    HStack(alignment: .firstTextBaseline) {
+                        PanelSectionLabel("Events")
+                        Spacer()
+                        // The chart says it when there is one.
+                        if !settings.settings.panel.visibleToday.contains(.chart) || events.isEmpty { count(events) }
+                    }
+                    eventRows(events)
+                case .processes: busiest(4)
+                }
+            }
+        }
+    }
+
+    private func eventRows(_ events: [PanelEvent]) -> some View {
+        ForEach(Array(events.enumerated()), id: \.element.id) { index, event in
+            eventRow(event, number: index + 1)
+        }
     }
 
     /// The minute the pointer is on: the middle of its bucket, so the reading is
@@ -338,10 +395,9 @@ struct PanelTodayCard: View {
         .accessibilityHidden(true)
     }
 
-    /// The room the day's events leave: the processes that were on top in the most minutes.
+    /// The processes that were on top in the most minutes, as many as there is room for.
     @ViewBuilder
-    private func busiest(besides events: Int) -> some View {
-        let room = Int((Self.detailHeight - 36 - CGFloat(events) * 20) / 17)
+    private func busiest(_ room: Int) -> some View {
         let leaders = leadersCache.leaders(in: engine.dayHistory, revision: engine.dayHistoryRevision)
         if room > 0, !leaders.isEmpty {
             PanelSectionLabel("Most active processes").padding(.top, Design.Space.xs)

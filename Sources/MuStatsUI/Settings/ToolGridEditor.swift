@@ -69,7 +69,7 @@ struct ToolGridEditor: View {
 
     private func tile(_ tool: PanelTool, isHeld: Bool) -> some View {
         ToolEditorTile(tool: tool, size: size(tool), isHeld: isHeld,
-                       hide: { hide(tool) })
+                       hide: isLast ? nil : { hide(tool) })
             .contentShape(Rectangle())
             .contextMenu {
                 Picker("Size", selection: Binding(get: { size(tool) }, set: { set(tool, to: $0) })) {
@@ -79,7 +79,7 @@ struct ToolGridEditor: View {
                 Divider()
                 Button("Move Up") { step(tool, by: -1) }.disabled(shown.first == tool)
                 Button("Move Down") { step(tool, by: 1) }.disabled(shown.last == tool)
-                Button("Hide") { hide(tool) }
+                Button("Hide") { hide(tool) }.disabled(isLast)
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text(localizing: tool.label))
@@ -93,6 +93,9 @@ struct ToolGridEditor: View {
             .accessibilityAction(named: Text("Move Down")) { step(tool, by: 1) }
             .accessibilityAction(named: Text("Hide")) { hide(tool) }
     }
+
+    /// The last tool stays, as the last element of every tab does.
+    private var isLast: Bool { panel.visibleTools.count == 1 }
 
     private var tray: some View {
         VStack(alignment: .leading, spacing: Design.Space.s) {
@@ -249,6 +252,7 @@ struct ToolGridEditor: View {
     // MARK: In and out
 
     private func hide(_ tool: PanelTool) {
+        guard !isLast else { return }
         withAnimation(Self.glide) { settings.update { $0.panel.hiddenTools.insert(tool) } }
     }
 
@@ -273,7 +277,8 @@ private struct ToolEditorTile: View {
     let tool: PanelTool
     let size: ToolSize
     let isHeld: Bool
-    let hide: () -> Void
+    /// Nil for the last one, which stays.
+    let hide: (() -> Void)?
 
     @State private var isHovering = false
 
@@ -289,17 +294,19 @@ private struct ToolEditorTile: View {
                     .shadow(color: .black.opacity(isHeld ? 0.3 : 0), radius: 10, y: 4)
             }
             .overlay(alignment: .topLeading) {
-                Button(action: hide) {
-                    Image(systemName: "minus.circle.fill")
-                        .font(.system(size: 14))
-                        .symbolRenderingMode(.palette)
-                        .foregroundStyle(Color.white, Color(nsColor: .systemGray))
-                        .padding(3)
-                        .contentShape(Circle())
+                if let hide {
+                    Button(action: hide) {
+                        Image(systemName: "minus.circle.fill")
+                            .font(.system(size: 14))
+                            .symbolRenderingMode(.palette)
+                            .foregroundStyle(Color.white, Color(nsColor: .systemGray))
+                            .padding(3)
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(PressableButtonStyle())
+                    .help("Hide")
+                    .offset(x: -8, y: -8)
                 }
-                .buttonStyle(PressableButtonStyle())
-                .help("Hide")
-                .offset(x: -8, y: -8)
             }
             .overlay(alignment: .topTrailing) {
                 Image(systemName: "arrow.down.left.and.arrow.up.right")

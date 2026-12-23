@@ -172,6 +172,7 @@ public final class SamplingCore: @unchecked Sendable {
     private var panelDetails: Set<CollectorID> = []
     private var panelProcessCount = false
     private var diskIOEnabled = false
+    private var wifiSignalEnabled = false
     private var pendingWakeFlag = false
     private var isRunning = false
     private var thermalCadenceMultiplier = 1.0
@@ -229,6 +230,8 @@ public final class SamplingCore: @unchecked Sendable {
         public let enabledSources: Set<CollectorID>
         public let publicIPLookupEnabled: Bool
         public let diskIOEnabled: Bool
+        /// Wi-Fi is in the menu bar, so its signal is read with the panel closed too.
+        public let wifiSignalEnabled: Bool
         /// Sample once a second while the panel is open, whatever the base interval.
         public let livePanel: Bool
 
@@ -236,11 +239,12 @@ public final class SamplingCore: @unchecked Sendable {
                     enabledSources: Set<CollectorID>,
                     publicIPLookupEnabled: Bool,
                     livePanel: Bool = true,
-                    diskIOEnabled: Bool = false) {
+                    diskIOEnabled: Bool = false, wifiSignalEnabled: Bool = false) {
             self.baseInterval = baseInterval
             self.enabledSources = enabledSources
             self.publicIPLookupEnabled = publicIPLookupEnabled
             self.diskIOEnabled = diskIOEnabled
+            self.wifiSignalEnabled = wifiSignalEnabled
             self.livePanel = livePanel
         }
     }
@@ -514,6 +518,10 @@ public final class SamplingCore: @unchecked Sendable {
         enabledSources = configuration.enabledSources
         publicIPLookupEnabled = configuration.publicIPLookupEnabled
         diskIOEnabled = configuration.diskIOEnabled
+        if configuration.wifiSignalEnabled != wifiSignalEnabled {
+            wifiSignalEnabled = configuration.wifiSignalEnabled
+            networkSlot.source.setWiFiSignalEnabled(wifiSignalEnabled)
+        }
         if diskIOChanged { diskSlot.source.setIOEnabled(diskIOEnabled || panelDetails.contains(.disk)) }
         if disabledDiskIO { diskSlot.invalidateIO() }
         suspendRemovedSources(removed)

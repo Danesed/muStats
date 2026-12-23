@@ -1,4 +1,6 @@
 import CoreWLAN
+import Network
+import os
 import Darwin
 import Foundation
 import IOKit
@@ -156,6 +158,9 @@ public final class NetworkCollector: MetricSource {
 
     private var wifi: WiFiInfo?
     private var wifiDetailsEnabled = true
+    private var wifiSignalEnabled = false
+    /// Only while the menu bar shows Wi-Fi.
+    private var hotspotMonitor: HotspotMonitor?
     private var lastWiFiRead: ContinuousClock.Instant?
     private var wifiInterfaceName: String?
 
@@ -182,7 +187,16 @@ public final class NetworkCollector: MetricSource {
         // The details are due at once. Going back to the name alone asks nothing: the
         // name is already here.
         if enabled { lastWiFiRead = nil }
-        if !enabled { wifi = wifi?.ssid.map { WiFiInfo(ssid: $0) } }
+        if !enabled, !wifiSignalEnabled { wifi = wifi?.ssid.map { WiFiInfo(ssid: $0) } }
+    }
+
+    /// The signal alone, for the menu bar: one property on the timer, not the whole link.
+    func setWiFiSignalEnabled(_ enabled: Bool) {
+        guard enabled != wifiSignalEnabled else { return }
+        wifiSignalEnabled = enabled
+        hotspotMonitor = enabled ? HotspotMonitor() : nil
+        if enabled { lastWiFiRead = nil }
+        if !enabled, !wifiDetailsEnabled { wifi = wifi?.ssid.map { WiFiInfo(ssid: $0) } }
     }
 
     /// Pushed in from `SamplingCore` when the setting changes, because a collector has
@@ -439,7 +453,7 @@ public final class NetworkCollector: MetricSource {
             interfaces: stats,
             primaryInterfaceName: primaryName,
             connectionType: primary?.type ?? .none,
-            wifi: wifi,
+            wifi: wifi.map { var info = $0; info.isHotspot = hotspotMonitor?.isHotspot ?? false; return info },
             localIPv4: primary?.ipv4,
             // Never fetched inline: `collect()` runs on the shared sampling queue, so an
             // HTTP round trip would block every other collector behind it, and silently
@@ -825,11 +839,19 @@ public final class NetworkCollector: MetricSource {
             lastWiFiRead = nil
             return
         }
-        guard Self.wifiIsDue(detailsEnabled: wifiDetailsEnabled,
+        guard Self.wifiIsDue(detailsEnabled: wifiDetailsEnabled || wifiSignalEnabled,
                              configurationWasRead: configurationWasRead,
                              sinceLastRead: lastWiFiRead.map { Monotonic.seconds(since: $0) })
         else { return }
         lastWiFiRead = Monotonic.now
+        if wifiSignalEnabled, !wifiDetailsEnabled {
+            let interface = CWWiFiClient.shared().interface()
+            let rssi = interface?.rssiValue() ?? 0
+            // The name changes only with the network, so it is not asked for every time.
+            let ssid = configurationWasRead || wifi == nil ? interface?.ssid() : wifi?.ssid
+            wifi = WiFiInfo(ssid: ssid.flatMap { $0.isEmpty ? nil : $0 }, rssi: rssi == 0 ? nil : rssi)
+            return
+        }
         wifi = Self.readWiFi(detailsEnabled: wifiDetailsEnabled,
                              identity: { CWWiFiClient.shared().interface()?.ssid() },
                              details: { self.readWiFi() })
@@ -910,4 +932,23 @@ public final class NetworkCollector: MetricSource {
         @unknown default: return nil
         }
     }
+}
+
+/// Whether the Wi-Fi is the hotspot of a phone. macOS marks that network as expensive and
+/// says when it changes, so nothing is polled and no permission is needed.
+final class HotspotMonitor: Sendable {
+    private let monitor = NWPathMonitor(requiredInterfaceType: .wifi)
+    private let state = OSAllocatedUnfairLock(initialState: false)
+
+    var isHotspot: Bool { state.withLock { $0 } }
+
+    init() {
+        monitor.pathUpdateHandler = { [state] path in
+            let isHotspot = path.status == .satisfied && path.isExpensive
+            state.withLock { $0 = isHotspot }
+        }
+        monitor.start(queue: DispatchQueue(label: "com.danesed.mustats.hotspot", qos: .utility))
+    }
+
+    deinit { monitor.cancel() }
 }

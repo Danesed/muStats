@@ -50,7 +50,7 @@ behaves differently, please [open an issue](https://github.com/Danesed/muStats/i
 
 ## Features
 
-- **Menu bar:** 17 metrics as rings, bars, text, graphs or indicators, in one item or
+- **Menu bar:** 18 metrics as rings, bars, text, graphs or indicators, in one item or
   several.
 - **Panel:** each module with its details, history from 5 minutes to 30 days, and the apps
   that use the most CPU, memory, disk or energy. Choose the modules and their order.
@@ -129,7 +129,7 @@ The pills of the tools that are on, here Keep Awake with the lid closed and the 
 <img src="docs/screenshots/menubar-tools.png" alt="Tool pills: Keep Awake with the lid closed, 2h 59 left, and the fans at 40%" height="37">
 
 Available metrics: CPU usage, temperature and frequency; memory usage and pressure; GPU;
-network up, down or both; disk activity, free space and usage; battery charge, time
+network up, down or both; Wi-Fi signal; disk activity, free space and usage; battery charge, time
 left and power draw; fan speed; uptime.
 
 ## The panel

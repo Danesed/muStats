@@ -127,6 +127,13 @@ public enum OffscreenRenderer {
            let colors = RingColors(rawValue: raw) {
             settings.menuBar.ringColors = colors
         }
+        // `MUSTATS_RENDER_BATTERY=ring` renders another battery; `ring:plain` without digits.
+        if let raw = ProcessInfo.processInfo.environment["MUSTATS_RENDER_BATTERY"]?.split(separator: ":"),
+           let look = raw.first.flatMap({ BatteryLook(rawValue: String($0)) }) {
+            settings.menuBar.batteryLook = look
+            settings.menuBar.showsBatteryPercentage = raw.count == 1
+        }
+        if ProcessInfo.processInfo.environment["MUSTATS_RENDER_TOOLS_LEAD"] != nil { settings.menuBar.toolsLead = true }
         PreviewEngine.applyToolEnvironment(to: &settings)
         // `MUSTATS_RENDER_NO_TOOL_ICONS=1` renders the tool pills as text alone.
         if ProcessInfo.processInfo.environment["MUSTATS_RENDER_NO_TOOL_ICONS"] != nil {
@@ -359,7 +366,14 @@ enum PreviewEngine {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("MuStatsRender-\(UUID().uuidString)")
         let store = SettingsStore(directory: directory)
-        store.update { $0 = request.settings }
+        store.update {
+            $0 = request.settings
+            // `MUSTATS_RENDER_GAUGES=1` closes every module and draws the gauges.
+            if ProcessInfo.processInfo.environment["MUSTATS_RENDER_GAUGES"] != nil {
+                $0.panel.showsGauges = true
+                $0.panel.collapsedModules = Set(PanelModule.allCases)
+            }
+        }
         // `MUSTATS_RENDER_CHIP=1`, or the name of a chip, adds the Chip tab to a render
         // of another tab.
         if ProcessInfo.processInfo.environment["MUSTATS_RENDER_TAB"] == "chip"

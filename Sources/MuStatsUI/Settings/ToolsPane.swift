@@ -2,8 +2,7 @@ import SwiftUI
 import MuStatsKit
 
 /// The tools: which ones the panel has and in what order, then the ones that can be set
-/// from here, and the helper. Whether the tab is in the panel at all is a Panel setting,
-/// next to Today and Chip.
+/// from here, and the helper.
 struct ToolsPane: View {
     let settings: SettingsStore
     /// Absent in the offscreen renderer: the switches draw, the helper actions are off.
@@ -70,12 +69,9 @@ struct ToolsPane: View {
 
     var body: some View {
         Form {
-            Section {
+            PanelTabSections(isShown: settings.binding(\.panel.showsTools),
+                             hint: "Drag a tool to move it, or its corner to resize it.") {
                 ToolGridEditor(settings: settings)
-            } header: {
-                Text("Tools in the Panel")
-            } footer: {
-                SettingsFootnote("Drag a tool to move it, or its corner to resize it.")
             }
 
             Section {

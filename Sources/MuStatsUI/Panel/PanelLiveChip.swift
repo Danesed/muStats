@@ -21,6 +21,7 @@ import MuStatsKit
 /// redraw.
 struct PanelLiveChip: View {
     let engine: MetricsEngine
+    var parts = ChipPart.allCases
 
     @Environment(\.metricFormatter) private var formatter
     @Environment(\.displayScale) private var displayScale
@@ -47,35 +48,43 @@ struct PanelLiveChip: View {
     }
 
     var body: some View {
+        VStack(alignment: .leading, spacing: Design.Space.s) {
+            ForEach(parts) { part in
+                switch part {
+                case .drawing: drawing
+                case .legend: legend
+                }
+            }
+        }
+        .padding(.horizontal, Design.Space.m)
+        .padding(.vertical, Design.Space.s)
+    }
+
+    private var drawing: some View {
         let cpu = engine.cpu.value
         let gpu = engine.gpu.value?.primary
         let memory = engine.memory.value
         let cores = Self.cores(cpu)
         let model = ChipModel(name: engine.system.value?.chipName ?? "")
         let height = ChipFloorplan.height(for: model)
-        VStack(alignment: .leading, spacing: Design.Space.s) {
-            GeometryReader { proxy in
-                let plan = ChipFloorplan.make(
-                    size: CGSize(width: proxy.size.width, height: height), model: model,
-                    cores: cores.mapValues(\.count), gpu: Self.gpuCoreCount(gpu))
-                ZStack(alignment: .topLeading) {
-                    if let art = pictures.art(for: plan, scale: displayScale) {
-                        Image(decorative: art.silicon, scale: displayScale)
-                        lights(plan, art: art, cores: cores, gpu: gpu, memory: memory)
-                    }
-                    ChipEtching(cells: plan.memoryCells).equatable()
-                    labels(plan, cores: cores, gpu: gpu, memory: memory)
+        return GeometryReader { proxy in
+            let plan = ChipFloorplan.make(
+                size: CGSize(width: proxy.size.width, height: height), model: model,
+                cores: cores.mapValues(\.count), gpu: Self.gpuCoreCount(gpu))
+            ZStack(alignment: .topLeading) {
+                if let art = pictures.art(for: plan, scale: displayScale) {
+                    Image(decorative: art.silicon, scale: displayScale)
+                    lights(plan, art: art, cores: cores, gpu: gpu, memory: memory)
                 }
-                .frame(width: plan.size.width, height: plan.size.height, alignment: .topLeading)
+                ChipEtching(cells: plan.memoryCells).equatable()
+                labels(plan, cores: cores, gpu: gpu, memory: memory)
             }
-            .frame(height: height)
-            .environment(\.colorScheme, .dark)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(accessibilitySummary(cpu: cpu, gpu: gpu, memory: memory))
-            legend
+            .frame(width: plan.size.width, height: plan.size.height, alignment: .topLeading)
         }
-        .padding(.horizontal, Design.Space.m)
-        .padding(.vertical, Design.Space.s)
+        .frame(height: height)
+        .environment(\.colorScheme, .dark)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(accessibilitySummary(cpu: cpu, gpu: gpu, memory: memory))
     }
 
     // MARK: Lights

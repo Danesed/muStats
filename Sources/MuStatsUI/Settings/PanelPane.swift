@@ -1,8 +1,8 @@
 import SwiftUI
 import MuStatsKit
 
-/// What the drop-down panel shows: the status line, the tabs, the modules and their order,
-/// and module by module, every piece of an open module's detail.
+/// Settings > Now, the panel's first tab: the modules and their order, the status line, and
+/// module by module, every piece of an open module's detail.
 struct PanelPane: View {
     let settings: SettingsStore
 
@@ -10,6 +10,11 @@ struct PanelPane: View {
 
     var body: some View {
         Form {
+            PanelTabSections(isShown: nil) {
+                PanelElementList(settings: settings, items: panel.orderedModules,
+                                 hidden: \.hiddenModules, order: \.moduleOrder) { ($0.label, $0.symbolName) }
+            }
+
             Section {
                 Picker("Show the status line", selection: settings.binding(\.panel.statusLine)) {
                     ForEach(PanelStatusLine.allCases, id: \.self) { mode in
@@ -21,17 +26,6 @@ struct PanelPane: View {
                 Text("Status Line")
             } footer: {
                 SettingsFootnote("The first line of Now. It shows what needs attention.")
-            }
-
-            Section {
-                Toggle("Today", isOn: settings.binding(\.panel.showsToday))
-                Toggle("Chip", isOn: settings.binding(\.panel.showsLiveChip))
-                Toggle("Tools", isOn: settings.binding(\.panel.showsTools))
-                Toggle("Extras", isOn: settings.binding(\.panel.showsExtras))
-            } header: {
-                Text("Tabs")
-            } footer: {
-                SettingsFootnote("A tool or an extra that is on stays on when its tab is hidden.")
             }
 
             Section {
@@ -51,36 +45,11 @@ struct PanelPane: View {
                 Text("Module Rows")
             }
 
-            Section {
-                modules
-            } header: {
-                Text("Modules")
-            } footer: {
-                SettingsFootnote("Click to show or hide. Drag to reorder.")
-            }
-
             ForEach(panel.visibleModules.filter(hasDetail), id: \.self) { module in
                 moduleSection(module)
             }
         }
         .settingsFormStyle()
-    }
-
-    /// Which modules are in the panel, and in what order: the panel's own drag, in a list.
-    private var modules: some View {
-        ArrangeList(items: panel.orderedModules, rowHeight: 30, font: .body,
-                    entry: { module in
-                        let shown = !panel.hiddenModules.contains(module)
-                        // An empty Now tab is a panel with nothing in it.
-                        return .init(title: module.label, symbol: module.symbolName, isOn: shown,
-                                     isLocked: shown && panel.visibleModules == [module])
-                    },
-                    toggle: { module in
-                        settings.update {
-                            if $0.panel.hiddenModules.remove(module) == nil { $0.panel.hiddenModules.insert(module) }
-                        }
-                    },
-                    reorder: { order in settings.update { $0.panel.moduleOrder = order } })
     }
 
     private func hasDetail(_ module: PanelModule) -> Bool {

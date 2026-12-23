@@ -3,7 +3,7 @@ import AppKit
 @testable import MuStatsKit
 @testable import MuStatsUI
 
-/// Settings > Panel: what the user hides stays hidden, and costs nothing to read.
+/// Settings > Now: what the user hides stays hidden, and costs nothing to read.
 @MainActor
 @Suite("What the panel shows")
 struct PanelDisplayTests {
@@ -88,6 +88,34 @@ struct PanelDisplayTests {
         #expect(store.settings.panel.moduleOrder == [.disk, .cpu])
         #expect(store.settings.panel.hiddenElements.isEmpty)
         #expect(store.settings.panel.statusLine == .always)
+    }
+
+    @Test("each tab restores its own choices and leaves the other tabs alone")
+    func resetIsPerTab() throws {
+        let store = SettingsStore(directory: FileManager.default.temporaryDirectory
+            .appendingPathComponent("PanelDisplayTests-\(UUID().uuidString)"))
+        store.update {
+            $0.panel.showsToday = false
+            $0.panel.todayOrder = [.processes]
+            $0.panel.hiddenToday = [.chart]
+            $0.panel.showsLiveChip = true
+            $0.panel.hiddenChip = [.legend]
+            $0.panel.showsTools = false
+            $0.panel.showsExtras = false
+        }
+        let chosen = store.settings.panel
+        #expect(chosen.visibleToday == [.processes, .events] && chosen.visibleChip == [.drawing])
+        #expect(try JSONDecoder().decode(PanelSettings.self, from: JSONEncoder().encode(chosen)) == chosen)
+        store.resetSection(.panel)
+        #expect(store.settings.panel == chosen)
+        store.resetSection(.today)
+        #expect(store.settings.panel.showsToday && store.settings.panel.visibleToday == TodayPart.allCases)
+        #expect(store.settings.panel.hiddenChip == [.legend] && !store.settings.panel.showsTools)
+        store.resetSection(.chip)
+        #expect(!store.settings.panel.showsLiveChip && store.settings.panel.visibleChip == ChipPart.allCases)
+        store.resetSection(.tools)
+        store.resetSection(.extras)
+        #expect(store.settings.panel == PanelSettings())
     }
 
     @Test("network summary reserves the widest rate per direction so numbers stay put")

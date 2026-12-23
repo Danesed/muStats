@@ -375,9 +375,9 @@ public final class StatusItemController {
         guard let readout else { return model }
         var slice = model
         slice.items = model.items.filter { $0.id == readout }
-        // The pills end the run of readouts, so with separate items they ride on the
-        // last one rather than being drawn once per item.
-        if readout != model.items.last?.id { slice.tools = [] }
+        // The pills stand at one end of the run, so with separate items they ride on the
+        // item at that end rather than being drawn once per item.
+        if readout != (model.toolsLead ? model.items.first : model.items.last)?.id { slice.tools = [] }
         return slice
     }
 

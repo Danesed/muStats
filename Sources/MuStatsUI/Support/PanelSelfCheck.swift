@@ -76,6 +76,21 @@ public enum PanelSelfCheck {
             note(await settle("\(name) tab", controller, anchor, screen))
         }
 
+        // Today and Chip with their pieces moved and hidden.
+        for (name, order, hidden) in [("today, chart last", [TodayPart.events, .processes, .chart], []),
+                                      ("today, chart between", [.events, .chart, .processes], []),
+                                      ("today without the chart", [], [TodayPart.chart]),
+                                      ("today, chart alone", [], [.events, .processes])] {
+            controller.layout?.selectedTab = .today
+            settings.update { $0.panel.todayOrder = order; $0.panel.hiddenToday = Set(hidden) }
+            note(await settle(name, controller, anchor, screen))
+        }
+        settings.update { $0.panel.todayOrder = []; $0.panel.hiddenToday = [] }
+        controller.layout?.selectedTab = .chip
+        settings.update { $0.panel.hiddenChip = [.drawing] }
+        note(await settle("chip legend alone", controller, anchor, screen))
+        settings.update { $0.panel.hiddenChip = [] }
+
         // The tab goes when its last switch does, and the panel falls back to Now.
         controller.layout?.selectedTab = .extras
         settings.update { $0.panel.hiddenExtras = [.blockMusic, .lockKeyboard] }

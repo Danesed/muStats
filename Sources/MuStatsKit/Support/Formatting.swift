@@ -314,6 +314,8 @@ public struct MetricFormatter: Sendable {
             return "999 MB/s"
         case .diskFree:
             return "999 GB"
+        case .wifi:
+            return "100%"
         case .batteryTime:
             return "12:59"
         case .systemPower:

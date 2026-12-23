@@ -4,6 +4,32 @@ Each release has up to three groups: New, Improved and Fixed. `Scripts/appcast.p
 this file, so the update window and this page always say the same thing. Keep the
 headings exactly as they are below.
 
+## 0.3.2
+
+### New
+
+- Today and Chip have their own settings: choose and reorder what they show.
+- Eleven more drawings for the battery in the menu bar, among them a ring, a gauge and a disc,
+  with or without the percentage. Choose one in Settings > Menu Bar.
+- Wi-Fi in the menu bar, with twelve drawings and the signal as a percentage if you want it. On
+  the hotspot of an iPhone it shows the two links, as macOS does. Add it in Settings > Menu Bar.
+- The pills of the active tools can be on the left of the readouts.
+- Bar, a new style for CPU, GPU, memory and disk: thin and solid. The one with the outline is
+  now called Pill.
+
+### Improved
+
+- Settings has one page for each tab of the panel, and all of them work the same way: show
+  or hide the tab, then choose and reorder what is in it. Settings > Panel is now
+  Settings > Now.
+- On macOS 27, the battery in the menu bar looks like the one of the Mac: a solid body, with
+  the same bolt. It is yellow in Low Power Mode.
+- The icons in the menu bar are bolder. The battery icon beside a number is the battery
+  itself, at its charge.
+- The gauges under the module rows are thicker and have more room. A mark shows the top of the
+  usual range at this hour.
+- The gear in the panel opens the settings of the tab you are looking at.
+
 ## 0.3.1
 
 ### New

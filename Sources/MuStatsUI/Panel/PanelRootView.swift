@@ -84,7 +84,7 @@ public struct PanelRootView: View {
                 ScrollView(.vertical) {
                     VStack(alignment: .leading, spacing: 0) {
                         if shownTab == .chip {
-                            PanelLiveChip(engine: engine)
+                            PanelLiveChip(engine: engine, parts: settings.settings.panel.visibleChip)
                                 .panelCard()
                                 .padding(.top, Design.Space.s)
                         } else if shownTab == .today {
@@ -341,6 +341,17 @@ enum PanelTab: Hashable {
         case .extras: return "Extras"
         }
     }
+
+    /// Where the gear leads from this tab.
+    var settings: SettingsTab? {
+        switch self {
+        case .now: return nil
+        case .today: return .today
+        case .chip: return .chip
+        case .tools: return .tools
+        case .extras: return .extras
+        }
+    }
 }
 
 private struct PanelInitialTabKey: EnvironmentKey {
@@ -500,9 +511,9 @@ struct PanelHeaderView: View {
                         .lineLimit(1)
                 }
                 Spacer(minLength: 0)
-                // From Tools the gear leads to the tools: it is where they are chosen. An
-                // update waiting comes first, being what the badge is about.
-                Button { actions.openSettings(hasUpdate ? nil : tab == .tools ? .tools : tab == .extras ? .extras : nil) } label: {
+                // The gear leads to the settings of the tab on screen, and from Now to the
+                // first pane. An update waiting comes first, being what the badge is about.
+                Button { actions.openSettings(hasUpdate ? nil : tab.settings) } label: {
                     Image(systemName: "gearshape")
                         .font(.system(size: 13, weight: .regular))
                         .foregroundStyle(isHovering ? Design.Palette.primaryText : Design.Palette.secondaryText)

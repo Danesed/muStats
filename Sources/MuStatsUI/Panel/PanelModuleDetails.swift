@@ -24,7 +24,7 @@ extension PanelModuleView {
         }
     }
 
-    /// Whether the user left `element` on in Settings > Panel.
+    /// Whether the user left `element` on in Settings > Now.
     func shows(_ element: PanelElement) -> Bool {
         settings.settings.panel.shows(element)
     }

@@ -43,6 +43,21 @@ struct BarStyleAvailabilityTests {
     func barAllowsCaption() {
         #expect(MenuBarDisplayStyle.bar.supportsCaption)
     }
+
+    @Test("the solid bar goes wherever the pill does, and is thinner")
+    @MainActor func solidBar() {
+        for metric in MenuBarMetric.allCases {
+            #expect(metric.supportedStyles.contains(.solidBar) == metric.supportedStyles.contains(.bar))
+        }
+        func width(_ style: MenuBarDisplayStyle) -> CGFloat {
+            let items = [MenuBarMetric.cpuUsage, .memoryUsage, .diskUsage].map { MenuBarItemConfig(metric: $0, style: style) }
+            let view = MenuBarContentView(frame: .zero)
+            view.update(with: MenuBarRenderModel(snapshot: SnapshotFixtures.nominal, history: MetricHistory(),
+                                                 settings: Settings(menuBar: MenuBarSettings(items: items)), isStale: false))
+            return view.intrinsicContentSize.width
+        }
+        #expect(width(.solidBar) < width(.bar))
+    }
 }
 
 @Suite("The bar fills to the fraction the readout reports")

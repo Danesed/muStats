@@ -68,6 +68,21 @@ public struct MenuBarItemRender: Equatable, Sendable {
     /// Charge at or below `MenuBarItemRender.lowBatteryFraction` and not charging.
     /// Carried rather than recomputed in the view so the threshold lives in one place.
     public var isBatteryLow: Bool
+    /// Low Power Mode is on.
+    public var isBatterySaving: Bool
+    public var batteryLook: BatteryLook
+    /// What the Wi-Fi indicator draws. Nil on every other readout.
+    public var wifi: WiFiState?
+
+    public struct WiFiState: Equatable, Sendable {
+        public var look: WiFiLook
+        public var isConnected: Bool
+        public var isHotspot: Bool
+        /// 0...1 in steps of five percent: the signal never stands still, and a redraw for
+        /// a point of it would be for nothing. Nil until the first reading.
+        public var level: Double?
+        public var digits: String?
+    }
     /// The digits drawn inside the shell: whole percent, and no percent sign, which
     /// costs a third of a 19-point track to say what the shape already says. Nil when
     /// the user has turned the percentage off. Carried as text rather than derived from
@@ -124,7 +139,10 @@ public struct MenuBarItemRender: Equatable, Sendable {
                 isBatteryCharging: Bool = false,
                 isBatteryPlugged: Bool = false,
                 isBatteryLow: Bool = false,
+                isBatterySaving: Bool = false,
+                batteryLook: BatteryLook = .system,
                 batteryValueText: String? = nil,
+                wifi: WiFiState? = nil,
                 networkStatus: NetworkStatus? = nil,
                 level: Double? = nil) {
         self.id = id
@@ -140,7 +158,10 @@ public struct MenuBarItemRender: Equatable, Sendable {
         self.isBatteryCharging = isBatteryCharging
         self.isBatteryPlugged = isBatteryPlugged
         self.isBatteryLow = isBatteryLow
+        self.isBatterySaving = isBatterySaving
+        self.batteryLook = batteryLook
         self.batteryValueText = batteryValueText
+        self.wifi = wifi
         self.networkStatus = networkStatus
         self.level = level
     }
@@ -158,14 +179,17 @@ public struct MenuBarRenderModel: Equatable, Sendable {
     /// Set when the bar shows rings, drawn ahead of the readouts.
     public var rings: RingsReading?
 
-    /// One pill per active tool, drawn after the readouts. Empty when no tool is on
+    /// The pills come before everything else, and not after it.
+    public var toolsLead: Bool
+
+    /// One pill per active tool. Empty when no tool is on
     /// or the user has turned the pills off.
     public var tools: [MenuBarToolPill]
 
     public var accessibilityDescription: String {
-        ([rings?.accessibilityLabel].compactMap { $0 } + items.map(\.accessibilityLabel)
-            + tools.map(\.accessibilityLabel))
-            .joined(separator: ", ")
+        let readouts = [rings?.accessibilityLabel].compactMap { $0 } + items.map(\.accessibilityLabel)
+        let pills = tools.map(\.accessibilityLabel)
+        return (toolsLead ? pills + readouts : readouts + pills).joined(separator: ", ")
     }
 
     /// - Parameters:
@@ -178,6 +202,7 @@ public struct MenuBarRenderModel: Equatable, Sendable {
                 isStale: Bool,
                 toolState: MenuBarToolPill.State? = nil,
                 now: Date = Date()) {
+        self.toolsLead = settings.menuBar.toolsLead
         self.tools = settings.menuBar.showsActiveTools
             ? MenuBarToolPill.pills(general: settings.general, state: toolState, now: now).map {
                 settings.menuBar.showsToolIcons ? $0 : $0.withoutIcon
@@ -233,6 +258,7 @@ public struct MenuBarRenderModel: Equatable, Sendable {
         var battery: BatteryState?
         // Set only by the fraction metrics, whose bar style draws the value as a fill.
         var level: Double?
+        var wifi: MenuBarItemRender.WiFiState?
 
         switch metric {
         case .cpuUsage:
@@ -329,6 +355,24 @@ public struct MenuBarRenderModel: Equatable, Sendable {
                           unavailable: unavailable, accessibility: accessibilityValue,
                           settings: settings, networkStatus: networkStatus)
 
+        case .wifi:
+            if let net = snapshot.network.value {
+                unavailable = false
+                let level = net.wifi?.signalQuality.map { ($0 * 20).rounded() / 20 }
+                let digits = level.map { String(Int(($0 * 100).rounded())) }
+                let isHotspot = net.wifi?.isHotspot ?? false
+                if let digits { valueText = digits + "%" }
+                accessibilityValue = net.wifi == nil ? "Wi-Fi not connected"
+                    : (isHotspot ? "Personal Hotspot" : "Wi-Fi") + (digits.map { ", signal \($0)%" } ?? "")
+                if config.style == .wifi {
+                    let look = settings.menuBar.wifiLook
+                    wifi = .init(look: look, isConnected: net.wifi != nil, isHotspot: isHotspot, level: level,
+                                 digits: settings.menuBar.showsWiFiPercentage || look.needsPercentage ? digits ?? "" : nil)
+                }
+            } else if config.style == .wifi {
+                wifi = .init(look: .system, isConnected: true, isHotspot: false)
+            }
+
         case .networkUpload:
             if let net = snapshot.network.value {
                 valueText = formatter.networkRate(net.uploadBytesPerSecond)
@@ -409,7 +453,9 @@ public struct MenuBarRenderModel: Equatable, Sendable {
                 // the digits and the fill can never disagree about how full it is.
                 battery = BatteryState(charge: charge, isCharging: power.isCharging,
                                        isPluggedIn: power.isPluggedIn, isLow: isLow,
-                                       valueText: settings.menuBar.showsBatteryPercentage
+                                       isSaving: power.isLowPowerMode,
+                                       valueText: config.style == .battery
+                                           && (settings.menuBar.showsBatteryPercentage || settings.menuBar.batteryLook.needsPercentage)
                                            ? String(Int((charge * 100).rounded())) : nil)
                 // The indicator style takes the digits off the screen, so this is the
                 // only place the exact charge is still stated — and while charging the
@@ -437,7 +483,7 @@ public struct MenuBarRenderModel: Equatable, Sendable {
                     let charge = min(max(pct / 100, 0), 1)
                     battery = BatteryState(charge: charge, isCharging: power.isCharging,
                                            isPluggedIn: power.isPluggedIn,
-                                           isLow: false, valueText: "")
+                                           isLow: false, valueText: nil)
                 }
             }
 
@@ -471,7 +517,7 @@ public struct MenuBarRenderModel: Equatable, Sendable {
                                            series: series),
                       secondary: nil,
                       unavailable: unavailable, accessibility: accessibilityValue,
-                      settings: settings, battery: battery,
+                      settings: settings, battery: battery, wifi: wifi,
                       level: level.map { quantizedLevel($0) })
     }
 
@@ -497,6 +543,7 @@ public struct MenuBarRenderModel: Equatable, Sendable {
         /// which is the state the system's own plug glyph answers.
         var isPluggedIn: Bool
         var isLow: Bool
+        var isSaving = false
         /// Nil when the user has turned the percentage off.
         var valueText: String?
     }
@@ -509,6 +556,7 @@ public struct MenuBarRenderModel: Equatable, Sendable {
                                accessibility: String,
                                settings: Settings,
                                battery: BatteryState? = nil,
+                               wifi: MenuBarItemRender.WiFiState? = nil,
                                networkStatus: MenuBarItemRender.NetworkStatus? = nil,
                                level: Double? = nil) -> MenuBarItemRender {
         MenuBarItemRender(
@@ -529,7 +577,11 @@ public struct MenuBarRenderModel: Equatable, Sendable {
             isBatteryCharging: battery?.isCharging ?? false,
             isBatteryPlugged: battery?.isPluggedIn ?? false,
             isBatteryLow: battery?.isLow ?? false,
+            isBatterySaving: battery?.isSaving ?? false,
+            // Beside its number the battery is an icon, and the icon is the system's.
+            batteryLook: config.style == .battery ? settings.menuBar.batteryLook : .system,
             batteryValueText: battery?.valueText,
+            wifi: wifi,
             networkStatus: networkStatus,
             level: level
         )
@@ -544,7 +596,7 @@ public struct MenuBarRenderModel: Equatable, Sendable {
     /// indicator says it to the one audience on earth that did not need telling.
     private static func caption(for config: MenuBarItemConfig) -> String? {
         guard config.style.supportsCaption, config.showsCaption else { return nil }
-        if config.style == .bar { return sideCaptionText(for: config.metric) }
+        if config.style == .bar || config.style == .solidBar { return sideCaptionText(for: config.metric) }
         return captionText(for: config.metric)
     }
 
@@ -570,6 +622,7 @@ public struct MenuBarRenderModel: Equatable, Sendable {
         case .networkThroughput: return nil
         case .networkUpload: return "NET ↑"
         case .networkDownload: return "NET ↓"
+        case .wifi: return "WIFI"
         case .diskActivity: return nil
         case .diskFree: return "FREE"
         case .diskUsage: return "DSK"
@@ -669,31 +722,19 @@ public struct MenuBarRenderModel: Equatable, Sendable {
     private static func symbolName(for metric: MenuBarMetric,
                                    battery: BatteryState? = nil) -> String? {
         switch metric {
-        case .cpuUsage, .cpuFrequency: return "cpu"
+        case .cpuUsage, .cpuFrequency: return "cpu.fill"
         case .cpuTemperature: return "thermometer.medium"
-        case .memoryUsage, .memoryPressure: return "memorychip"
-        case .gpuUsage: return "cube.transparent"
+        case .memoryUsage, .memoryPressure: return "memorychip.fill"
+        case .gpuUsage: return "cube.fill"
         case .networkThroughput, .networkUpload, .networkDownload: return "network"
-        case .diskActivity, .diskFree, .diskUsage: return "internaldrive"
+        case .wifi: return "wifi"
+        case .diskActivity, .diskFree, .diskUsage: return "internaldrive.fill"
         case .battery, .batteryTime:
-            // The icon styles borrow the system's battery glyphs, so they can say
-            // the same two things its indicator does: how full, and whether power
-            // is going in. The level follows the quarters macOS ships glyphs for.
-            guard let battery else { return "battery.100percent" }
-            // On AC power takes the plug — the glyph macOS uses for both "taking
-            // charge" and "charged". A battery-glyph bolt would double the meaning
-            // the plug already carries.
-            if battery.isCharging || battery.isPluggedIn { return "powerplug" }
-            switch battery.charge {
-            case ..<0.13: return "battery.0percent"
-            case ..<0.38: return "battery.25percent"
-            case ..<0.63: return "battery.50percent"
-            case ..<0.88: return "battery.75percent"
-            default: return "battery.100percent"
-            }
-        case .systemPower: return "bolt"
-        case .fanSpeed: return "fan"
-        case .uptime: return "clock"
+            // With a charge to show, the view draws the system's own battery in its place.
+            return battery == nil ? "battery.100percent" : nil
+        case .systemPower: return "bolt.fill"
+        case .fanSpeed: return "fan.fill"
+        case .uptime: return "clock.fill"
         }
     }
 }

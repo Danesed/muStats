@@ -14,9 +14,13 @@ import MuStatsKit
 /// is findable and the bottom of another pane's scroll is not.
 public enum SettingsTab: String, CaseIterable, Identifiable, Sendable {
     // Order is the source list's order, and it is grouped: what the app is, then the
-    // things it does, then how it looks and how you reach it, then about.
+    // things it does, then the panel tab by tab, then how it looks and how you reach it,
+    // then about.
     case general
-    case menuBar, panel, notifications, tools, extras
+    case menuBar, notifications
+    /// The Now tab.
+    case panel
+    case today, chip, tools, extras
     case appearance, shortcuts
     case about
 
@@ -26,7 +30,9 @@ public enum SettingsTab: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .general: return "General"
         case .menuBar: return "Menu Bar"
-        case .panel: return "Panel"
+        case .panel: return "Now"
+        case .today: return "Today"
+        case .chip: return "Chip"
         case .appearance: return "Appearance"
         case .notifications: return "Notifications"
         case .tools: return "Tools"
@@ -42,16 +48,22 @@ public enum SettingsTab: String, CaseIterable, Identifiable, Sendable {
     /// thing while General and About are not.
     var startsGroup: Bool {
         switch self {
-        case .menuBar, .appearance, .about: return true
+        case .menuBar, .panel, .appearance, .about: return true
         default: return false
         }
     }
+
+    /// The words over the group this row begins. Only the panel's tabs need them: their
+    /// names alone do not say that they are tabs.
+    var groupTitle: String? { self == .panel ? "Panel Tabs" : nil }
 
     public var symbolName: String {
         switch self {
         case .general: return "gearshape"
         case .menuBar: return "menubar.rectangle"
         case .panel: return "list.bullet.rectangle"
+        case .today: return "clock"
+        case .chip: return "cpu"
         case .appearance: return "paintpalette"
         case .notifications: return "bell.badge"
         case .tools: return "wrench.and.screwdriver"
@@ -68,6 +80,8 @@ public enum SettingsTab: String, CaseIterable, Identifiable, Sendable {
         case .general: return [.general]
         case .menuBar: return [.menuBar]
         case .panel: return [.panel]
+        case .today: return [.today]
+        case .chip: return [.chip]
         case .appearance: return [.theme, .charts]
         case .notifications: return [.notifications]
         case .tools: return [.tools]
@@ -526,7 +540,7 @@ struct RowMenu<Content: View>: View {
     var body: some View {
         Menu { content } label: {
             HStack(spacing: Design.Space.xs) {
-                Text(title)
+                Text(localizing: title)
                     .lineLimit(1)
                     .truncationMode(.tail)
                 Spacer(minLength: Design.Space.xs)

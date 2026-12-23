@@ -1,5 +1,6 @@
 import AppKit
 import CoreText
+import SwiftUI
 import MuStatsKit
 
 /// Draws the status item's contents.
@@ -101,6 +102,19 @@ public final class MenuBarContentView: NSView {
         static let batteryPlugPointSize: CGFloat = 10.5
         /// The gap cut around the bolt and the plug, through the fill and the outline.
         static let batteryGlyphHalo: CGFloat = 1
+        /// The battery of macOS 27: a solid body with no outline, a point of air before the
+        /// terminal, and a bolt taller than the body. Measured on the menu bar at 2x and
+        /// off `battery-bolt-large` and `battery-plug-large` in ControlCenter.app.
+        static let solidBatteryRadius: CGFloat = 3.75
+        /// The bolt and the plug sit a quarter of a point right of the middle.
+        static let solidBatteryGlyphShift: CGFloat = 0.25
+        static let solidBatteryNubGap: CGFloat = 1
+        static let solidBatteryNubHeight: CGFloat = 4.3
+        /// The part with no charge.
+        static let solidBatteryTrackAlpha: CGFloat = 0.4
+        static let solidBatteryValueFontSize: CGFloat = 9
+        /// The gap cut around the bolt and the plug.
+        static let solidBatteryHalo: CGFloat = 1.15
         /// The network status lights: two dots stacked, download over upload. Five
         /// points each with three between puts the pair at 13, which sits inside the
         /// bar with the same air the stacked type gets, and a five-point dot is still
@@ -116,6 +130,9 @@ public final class MenuBarContentView: NSView {
         /// three of them sit in less room than one stacked number. The height is not
         /// here because it comes off the caption font: see `barHeight`.
         static let barWidth: CGFloat = 9
+        /// The bar with no outline. Solid, it looks as wide as it is, so it is thinner.
+        static let solidBarWidth: CGFloat = 6
+        static let solidBarRadius: CGFloat = 2.5
         /// Between one stacked caption letter and the next, cap-height box to cap-height
         /// box. Two rather than one because round letters overshoot their cap height at
         /// both ends, and a one-point gap between a P and a U was a P touching a U.
@@ -254,18 +271,47 @@ public final class MenuBarContentView: NSView {
             return
         }
 
-        // The rings lead, at a width fixed whatever the readings: they fill, they
-        // never grow. Any readouts follow them a readout's gap apart.
-        var content: CGFloat = model.rings != nil ? Layout.ringsDiameter : 0
+        var content: CGFloat = 0
+        // The pills stand at one end of the run. A readout's gap sets the group apart from
+        // the numbers, and the pills pack as the bars do, so two of them read as one group
+        // of tools rather than as two more readouts.
+        func placePills() {
+            for (index, pill) in model.tools.enumerated() {
+                if index > 0 {
+                    content += Layout.partGap
+                } else if content > 0 {
+                    content += CGFloat(model.spacing)
+                }
+                let glyph = pill.symbolName.isEmpty ? nil
+                    : symbol(named: pill.symbolName, pointSize: Layout.pillSymbolSize)
+                let glyphWidth = glyph.map { ceil($0.size.width) } ?? 0
+                var textWidth = width(pill.text, role: .pill)
+                if model.usesFixedWidth { textWidth = max(textWidth, width(pill.widestText, role: .pill)) }
+                let width = Layout.pillInset * 2 + glyphWidth
+                    + (glyphWidth > 0 && textWidth > 0 ? Layout.glyphGap : 0) + textWidth
+                pillPlacements.append(PillPlacement(pill: pill, x: content, width: width,
+                                                    glyphWidth: glyphWidth, textWidth: textWidth))
+                content += width
+            }
+        }
+
+        if model.toolsLead { placePills() }
+        // The rings come before the readouts, at a width fixed whatever the readings: they
+        // fill, they never grow.
+        if model.rings != nil {
+            if content > 0 { content += CGFloat(model.spacing) }
+            ringsOrigin = content
+            content += Layout.ringsDiameter
+        }
         for (index, item) in model.items.enumerated() {
-            if index == 0, model.rings != nil {
+            if index == 0, content > 0 {
                 content += CGFloat(model.spacing)
             }
             // Bars pack. Two bars a whole readout apart read as two readouts, and the
             // point of the shape is that three of them read as one group, so a bar that
             // follows a bar gets the gap between the parts of one readout instead.
             if index > 0 {
-                let packed = item.style == .bar && model.items[index - 1].style == .bar
+                let packed = item.style == model.items[index - 1].style && [.bar, .solidBar].contains(item.style)
                 content += packed ? Layout.partGap : CGFloat(model.spacing)
             }
             let symbol = symbol(for: item)
@@ -275,26 +321,7 @@ public final class MenuBarContentView: NSView {
             content += geometry.width
         }
 
-        // The pills close the run. A readout's gap sets the group apart from the
-        // numbers, and the pills pack as the bars do, so two of them read as one
-        // group of tools rather than as two more readouts.
-        for (index, pill) in model.tools.enumerated() {
-            if index > 0 {
-                content += Layout.partGap
-            } else if content > 0 {
-                content += CGFloat(model.spacing)
-            }
-            let glyph = pill.symbolName.isEmpty ? nil
-                : symbol(named: pill.symbolName, pointSize: Layout.pillSymbolSize)
-            let glyphWidth = glyph.map { ceil($0.size.width) } ?? 0
-            var textWidth = width(pill.text, role: .pill)
-            if model.usesFixedWidth { textWidth = max(textWidth, width(pill.widestText, role: .pill)) }
-            let width = Layout.pillInset * 2 + glyphWidth
-                + (glyphWidth > 0 && textWidth > 0 ? Layout.glyphGap : 0) + textWidth
-            pillPlacements.append(PillPlacement(pill: pill, x: content, width: width,
-                                                glyphWidth: glyphWidth, textWidth: textWidth))
-            content += width
-        }
+        if !model.toolsLead { placePills() }
 
         // Rounding the total up and then centring the content inside it is what keeps
         // the leading and trailing padding equal. Adding a fixed inset to each side and
@@ -302,7 +329,7 @@ public final class MenuBarContentView: NSView {
         // sitting slightly left in its slot.
         cachedWidth = ceil(content + Layout.horizontalInset * 2)
         let origin = ((cachedWidth - content) / 2).rounded()
-        ringsOrigin = origin
+        ringsOrigin += origin
         for index in placements.indices { placements[index].x += origin }
         for index in pillPlacements.indices { pillPlacements[index].x += origin }
     }
@@ -389,7 +416,7 @@ public final class MenuBarContentView: NSView {
     private func geometry(for item: MenuBarItemRender, symbol: SymbolAsset?,
                           model: MenuBarRenderModel) -> Geometry {
         var geometry = Geometry()
-        if let caption = item.caption, !isStacked(item), item.style != .bar {
+        if let caption = item.caption, !isStacked(item), item.style != .bar, item.style != .solidBar {
             geometry.caption = width(caption, role: .caption)
         }
 
@@ -405,8 +432,12 @@ public final class MenuBarContentView: NSView {
         // The indicator is the whole readout and the shell is a fixed box: everything
         // it says — fill, digits, bolt, plug — is said inside it, so nothing about its
         // width ever moves.
+        if let wifi = item.wifi {
+            geometry.battery = WiFiArt.width(wifi)
+            return geometry
+        }
         if item.style == .battery {
-            geometry.battery = Layout.batteryBodyWidth + Layout.batteryNubWidth
+            geometry.battery = batteryWidth(item)
             return geometry
         }
 
@@ -419,8 +450,8 @@ public final class MenuBarContentView: NSView {
         // The fill is the whole reading, with its caption stacked beside it when there
         // is one. Its width never moves, which is the property every other part of
         // this layout has to reserve for.
-        if item.style == .bar {
-            geometry.bar = Layout.barWidth
+        if item.style == .bar || item.style == .solidBar {
+            geometry.bar = item.style == .bar ? Layout.barWidth : Layout.solidBarWidth
             if let caption = item.caption {
                 geometry.bar += sideLabelWidth(caption) + Layout.glyphGap
             }
@@ -428,6 +459,8 @@ public final class MenuBarContentView: NSView {
         }
 
         if let symbol { geometry.symbol = ceil(symbol.template.size.width) }
+        // The battery's icon is the battery, drawn at its charge.
+        if item.style == .iconAndText, item.batteryCharge != nil { geometry.battery = batteryWidth(item) }
         if hasGraph(item) {
             geometry.graph = item.style == .miniGraph ? Layout.miniGraphWidth : Layout.graphWidth
         }
@@ -633,7 +666,19 @@ public final class MenuBarContentView: NSView {
 
         if geometry.battery > 0 {
             gap(Layout.partGap)
-            drawBattery(item, x: x, colors: colors, scale: scale, context: context)
+            if let wifi = item.wifi {
+                WiFiArt(state: wifi, mark: colors.mark, scale: scale, context: context)
+                    .draw(x: x, midY: bounds.midY, height: bounds.height)
+            } else if item.batteryLook != .system, item.batteryLook != .outline {
+                BatteryArt(look: item.batteryLook, charge: min(max(item.batteryCharge ?? 0, 0), 1),
+                           glyph: Self.batteryGlyph(item), digits: item.batteryValueText,
+                           mark: colors.mark, ink: colors.batteryInk, scale: scale, context: context)
+                    .draw(x: x, midY: bounds.midY, height: bounds.height)
+            } else if drawsSolid(item) {
+                drawSolidBattery(item, x: x, colors: colors, scale: scale, context: context)
+            } else {
+                drawBattery(item, x: x, colors: colors, scale: scale, context: context)
+            }
             x += geometry.battery
         }
 
@@ -646,7 +691,11 @@ public final class MenuBarContentView: NSView {
 
         if geometry.bar > 0 {
             gap(Layout.partGap)
-            drawBar(item, x: x, colors: colors, scale: scale, context: context)
+            if item.style == .bar {
+                drawBar(item, x: x, colors: colors, scale: scale, context: context)
+            } else {
+                drawSolidBar(item, x: x, colors: colors, scale: scale, context: context)
+            }
             x += geometry.bar
         }
 
@@ -859,6 +908,8 @@ public final class MenuBarContentView: NSView {
         /// the digits as well as the fill, because at 8% the fill is a two-point sliver
         /// and the number is the part that has room to say anything.
         private func batteryInk(for item: MenuBarItemRender, mark: NSColor) -> NSColor {
+            // Yellow in Low Power Mode, as macOS has it.
+            if item.isBatterySaving { return NSColor.systemYellow.withAlphaComponent(mark.alphaComponent) }
             guard item.isBatteryLow else { return mark }
             return NSColor.systemRed.withAlphaComponent(mark.alphaComponent)
         }
@@ -1031,6 +1082,40 @@ public final class MenuBarContentView: NSView {
         context.fillPath()
     }
 
+    /// The same level made as the battery of macOS 27 is: a solid body, dimmed where it is
+    /// empty.
+    private func drawSolidBar(_ item: MenuBarItemRender, x: CGFloat, colors: ItemColors,
+                         scale: CGFloat, context: CGContext) {
+        let x = x + drawBarLabel(item, x: x, colors: colors, scale: scale, context: context)
+        let body = snapped(CGRect(x: x, y: bounds.midY - barHeight / 2,
+                                  width: Layout.solidBarWidth, height: barHeight), scale: scale)
+        let level = min(max(item.level ?? 0, 0), 1)
+        // A value too small to draw still gets a sliver: empty and 2% are not the same.
+        let fill = snapped(CGRect(x: body.minX, y: body.minY, width: body.width,
+                                  height: level > 0 ? max(body.height * level, Layout.barMinimumFill) : 0),
+                           scale: scale)
+        context.saveGState()
+        context.addPath(Path(roundedRect: body, cornerRadius: Layout.solidBarRadius, style: .continuous).cgPath)
+        context.clip()
+        context.setFillColor(colors.mark.cgColor)
+        context.fill(fill)
+        context.setFillColor(track(colors))
+        context.fill(CGRect(x: body.minX, y: fill.maxY, width: body.width, height: body.maxY - fill.maxY))
+        context.restoreGState()
+    }
+
+    private func track(_ colors: ItemColors) -> CGColor {
+        colors.mark.withAlphaComponent(colors.mark.alphaComponent * Layout.solidBatteryTrackAlpha).cgColor
+    }
+
+    /// The stacked letters before a solid bar, and the room they took.
+    private func drawBarLabel(_ item: MenuBarItemRender, x: CGFloat, colors: ItemColors,
+                              scale: CGFloat, context: CGContext) -> CGFloat {
+        guard let caption = item.caption else { return 0 }
+        drawSideLabel(caption, x: x, color: colors.caption, scale: scale, context: context)
+        return sideLabelWidth(caption) + Layout.glyphGap
+    }
+
     /// The bar is exactly as tall as three stacked caption letters, so a labelled bar
     /// and its label are one shape with one top and one bottom. An unlabelled bar is
     /// the same height, so a group of bars lines up whether or not each has a label.
@@ -1084,6 +1169,88 @@ public final class MenuBarContentView: NSView {
     }
 
     // MARK: Battery
+
+    /// Whether the battery is the one macOS 27 draws. Older systems keep the outlined one,
+    /// so the indicator always looks like the system's own. A variable for the tests.
+    static var drawsSolidBattery: Bool = {
+        if #available(macOS 27, *) { return true }
+        return false
+    }()
+
+    private func drawsSolid(_ item: MenuBarItemRender) -> Bool {
+        Self.drawsSolidBattery && item.batteryLook != .outline
+    }
+
+    private func batteryWidth(_ item: MenuBarItemRender) -> CGFloat {
+        switch item.batteryLook {
+        case .system, .outline:
+            return Layout.batteryBodyWidth + Layout.batteryNubWidth + (drawsSolid(item) ? Layout.solidBatteryNubGap : 0)
+        default:
+            return BatteryArt.width(item.batteryLook, showsPercentage: item.batteryValueText != nil)
+        }
+    }
+
+    /// The bolt while it charges and when it is full on the charger; the plug is for a
+    /// charge that is held.
+    private static func batteryGlyph(_ item: MenuBarItemRender) -> BatteryArt.Glyph? {
+        if item.isBatteryCharging || (item.isBatteryPlugged && (item.batteryCharge ?? 0) >= 1) { return .bolt }
+        return item.isBatteryPlugged ? .plug : nil
+    }
+
+    /// The battery as macOS 27 draws it: the charge fills the body from edge to edge, the
+    /// rest of the body is dimmed, and the bolt, the plug or the digits are cut out of it.
+    private func drawSolidBattery(_ item: MenuBarItemRender, x: CGFloat, colors: ItemColors,
+                                  scale: CGFloat, context: CGContext) {
+        let ink = colors.batteryInk
+        let body = snapped(CGRect(x: x, y: bounds.midY - Layout.batteryBodyHeight / 2,
+                                  width: Layout.batteryBodyWidth, height: Layout.batteryBodyHeight),
+                           scale: scale)
+        let nub = CGRect(x: body.maxX + Layout.solidBatteryNubGap,
+                         y: body.midY - Layout.solidBatteryNubHeight / 2,
+                         width: Layout.batteryNubWidth, height: Layout.solidBatteryNubHeight)
+        func dimmed(_ alpha: CGFloat) -> CGColor {
+            colors.mark.withAlphaComponent(colors.mark.alphaComponent * alpha).cgColor
+        }
+
+        // A layer of its own, so what is cut out below clears this drawing and nothing else.
+        context.saveGState()
+        context.clip(to: body.union(nub).insetBy(dx: -2, dy: -2))
+        context.beginTransparencyLayer(auxiliaryInfo: nil)
+
+        context.saveGState()
+        context.clip(to: nub)
+        context.addEllipse(in: CGRect(x: nub.minX - nub.width, y: nub.minY,
+                                      width: nub.width * 2, height: nub.height))
+        context.setFillColor(dimmed(Layout.batteryNubAlpha))
+        context.fillPath()
+        context.restoreGState()
+
+        let charge = min(max(item.batteryCharge ?? 0, 0), 1)
+        let fill = charge > 0
+            ? snapped(CGRect(x: body.minX, y: body.minY,
+                             width: max(body.width * charge, Layout.batteryMinimumFill),
+                             height: body.height), scale: scale)
+            : CGRect(x: body.minX, y: body.minY, width: 0, height: body.height)
+        context.saveGState()
+        context.addPath(Path(roundedRect: body, cornerRadius: Layout.solidBatteryRadius,
+                             style: .continuous).cgPath)
+        context.clip()
+        context.setFillColor(ink.cgColor)
+        context.fill(fill)
+        context.setFillColor(dimmed(Layout.solidBatteryTrackAlpha))
+        context.fill(CGRect(x: fill.maxX, y: body.minY, width: body.maxX - fill.maxX, height: body.height))
+        context.restoreGState()
+
+        let middle = CGPoint(x: body.midX + Layout.solidBatteryGlyphShift, y: body.midY)
+        if let glyph = Self.batteryGlyph(item) {
+            BatteryArt.cut(glyph, at: middle, size: 1, halo: Layout.solidBatteryHalo, color: ink, in: context)
+        } else if let text = item.batteryValueText {
+            // The bar's own colour over the dimmed part: red on grey cannot be read.
+            drawBatteryValue(text, in: body, fillEdge: fill.maxX, ink: colors.mark, scale: scale, context: context)
+        }
+        context.endTransparencyLayer()
+        context.restoreGState()
+    }
 
     /// Draws the battery indicator the way macOS draws its own: a dimmed shell with its
     /// terminal, a fill in proportion to the charge, and inside it either the
@@ -1447,7 +1614,7 @@ public final class MenuBarContentView: NSView {
         if let cached = symbolCache[key] { return cached }
         guard let image = NSImage(systemSymbolName: name, accessibilityDescription: nil),
               let configured = image.withSymbolConfiguration(
-                .init(pointSize: pointSize, weight: .regular)) else { return nil }
+                .init(pointSize: pointSize, weight: .medium)) else { return nil }
         configured.isTemplate = true
         symbolCache[key] = configured
         return configured
@@ -1581,7 +1748,8 @@ public final class MenuBarContentView: NSView {
         let pill: NSFont
 
         init(monospacedDigits: Bool) {
-            batteryValue = .monospacedDigitSystemFont(ofSize: Layout.batteryValueFontSize,
+            batteryValue = .monospacedDigitSystemFont(ofSize: MenuBarContentView.drawsSolidBattery
+                                                           ? Layout.solidBatteryValueFontSize : Layout.batteryValueFontSize,
                                                       weight: .semibold)
             let size = Design.MenuBar.valueFontSize
             value = monospacedDigits
@@ -1633,7 +1801,7 @@ private extension MenuBarDisplayStyle {
     var drawsValue: Bool {
         switch self {
         case .text, .textAndGraph, .iconAndText, .stackedPair: return true
-        case .graph, .miniGraph, .battery, .statusDot, .bar: return false
+        case .graph, .miniGraph, .battery, .wifi, .statusDot, .bar, .solidBar: return false
         }
     }
 }

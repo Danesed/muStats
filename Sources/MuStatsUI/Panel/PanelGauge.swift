@@ -62,47 +62,51 @@ struct PanelGaugeReading: Equatable {
     }
 }
 
-/// The rule under a module row, drawn as the reading.
+/// The reading of a module row as a bar on its full scale, under the row.
 ///
-/// A row used to end in a hairline that separated it from the next and said nothing.
-/// This is the same line carrying the number: a bar as long as the reading on a track
-/// as long as its scale, over a wider band that marks where this Mac usually sits at
-/// this hour. Length along a shared baseline is the comparison the eye makes most
-/// accurately, so six rows read as six bars on one axis, and the band puts each one in
-/// context: a bar that stops inside its band is an ordinary hour, a bar that runs past
-/// it shows by how much, in the colour the status line uses for "more than usual".
+/// Length along a shared baseline is the comparison the eye makes most accurately, so six
+/// rows read as six bars on one axis. The mark is the top of what this Mac usually reads at
+/// this hour: a bar that stops before it is an ordinary hour, and one that runs well past it
+/// shows by how much, in colour.
 struct PanelGauge: View {
     let reading: PanelGaugeReading
     /// What the stretch past the usual range is drawn in: the row's alert colour when
     /// it has one, otherwise the colour the status line uses for "more than usual".
     var excessTint: Color = PanelGauge.unusualTint
 
-    /// Tall enough for the band to read as a band, short enough to stay a rule. Even,
-    /// like the bar, so both land on whole pixels on a 1x display.
-    static let height: CGFloat = 6
-    static let barHeight: CGFloat = 2
+    /// Even, like the bar, so both land on whole pixels on a 1x display.
+    static let height: CGFloat = 8
+    static let barHeight: CGFloat = 4
+    private static let markWidth: CGFloat = 2
     static let unusualTint = Color.blue
 
     var body: some View {
         let tint = Design.Palette.primaryText
         ZStack {
-            GaugeSegment(range: 0...1, thickness: Self.barHeight)
-                .fill(tint.opacity(0.09))
-            if let usual = reading.usual {
-                // Squarer than the bar and wider than a knob: a range, not a handle.
-                GaugeSegment(range: usual, thickness: Self.height, minimum: 6, cornerRadius: 1.5)
-                    .fill(tint.opacity(0.2))
+            // One bar cut to a rounded track, so where the colour changes the edge is straight.
+            ZStack {
+                Rectangle().fill(tint.opacity(0.12))
+                GaugeSegment(range: 0...reading.value, thickness: Self.barHeight, cornerRadius: 0)
+                    .fill(tint.opacity(0.65))
+                if let excess = reading.excess {
+                    GaugeSegment(range: excess, thickness: Self.barHeight, cornerRadius: 0)
+                        .blendMode(.destinationOut)
+                    GaugeSegment(range: excess, thickness: Self.barHeight, cornerRadius: 0)
+                        .fill(excessTint)
+                }
             }
-            // Fades in from the left so the eye is drawn to where the bar ends, which
-            // is the reading; where it starts is the same for every row.
-            GaugeSegment(range: 0...reading.value, thickness: Self.barHeight)
-                .fill(LinearGradient(colors: [tint.opacity(0.25), tint.opacity(0.95)],
-                                     startPoint: .leading, endPoint: .trailing))
-            if let excess = reading.excess {
-                GaugeSegment(range: excess, thickness: Self.barHeight)
-                    .fill(excessTint)
+            .frame(height: Self.barHeight)
+            .clipShape(Capsule())
+            if let usual = reading.usual {
+                let top = usual.upperBound...usual.upperBound
+                // A point of air on each side keeps the mark apart from the bar.
+                GaugeSegment(range: top, thickness: Self.height, minimum: Self.markWidth + 2, cornerRadius: 0)
+                    .blendMode(.destinationOut)
+                GaugeSegment(range: top, thickness: Self.height, minimum: Self.markWidth)
+                    .fill(tint.opacity(0.65))
             }
         }
+        .compositingGroup()
         .frame(height: Self.height)
         .animation(Design.Motion.respectingAccessibility(Design.Motion.value), value: reading)
         .accessibilityHidden(true)

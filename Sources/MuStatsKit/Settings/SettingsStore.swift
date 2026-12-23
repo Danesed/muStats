@@ -94,20 +94,26 @@ public final class SettingsStore {
                 s.general = general
             case .menuBar: s.menuBar = MenuBarSettings()
             case .panel:
-                // What the panel shows goes back to the default; the order and the
-                // open module are where the user left them, and the alert colours
-                // belong to Appearance.
-                var panel = PanelSettings()
-                panel.moduleOrder = s.panel.moduleOrder
-                panel.collapsedModules = s.panel.collapsedModules
-                panel.showsAlertColors = s.panel.showsAlertColors
-                // The tools are the Tools pane's.
-                panel.toolOrder = s.panel.toolOrder
-                panel.hiddenTools = s.panel.hiddenTools
-                panel.toolSizes = s.panel.toolSizes
-                panel.extraOrder = s.panel.extraOrder
-                panel.hiddenExtras = s.panel.hiddenExtras
-                s.panel = panel
+                // What Now shows goes back to the default; the order and the open module
+                // are where the user left them. The other tabs have their own panes, and
+                // the alert colours belong to Appearance.
+                let fresh = PanelSettings()
+                s.panel.statusLine = fresh.statusLine
+                s.panel.opensOnAlert = fresh.opensOnAlert
+                s.panel.showsGauges = fresh.showsGauges
+                s.panel.showsHistoryChart = fresh.showsHistoryChart
+                s.panel.defaultHistoryRange = fresh.defaultHistoryRange
+                s.panel.showsDeveloperTools = fresh.showsDeveloperTools
+                s.panel.hiddenModules = fresh.hiddenModules
+                s.panel.hiddenElements = fresh.hiddenElements
+            case .today:
+                s.panel.showsToday = PanelSettings().showsToday
+                s.panel.todayOrder = []
+                s.panel.hiddenToday = []
+            case .chip:
+                s.panel.showsLiveChip = PanelSettings().showsLiveChip
+                s.panel.chipOrder = []
+                s.panel.hiddenChip = []
             case .charts: s.charts = ChartSettings()
             case .notifications: s.notifications = NotificationSettings()
             case .shortcuts: s.shortcuts = ShortcutSettings()
@@ -123,6 +129,7 @@ public final class SettingsStore {
                 s.general.soundByAppEnabled = false
                 s.general.appVolumes = [:]
                 s.general.appOutputs = [:]
+                s.panel.showsTools = PanelSettings().showsTools
                 s.panel.toolOrder = []
                 s.panel.hiddenTools = []
                 s.panel.toolSizes = [:]
@@ -137,7 +144,7 @@ public final class SettingsStore {
     }
 
     public enum SettingsSection: String, Sendable, CaseIterable {
-        case general, menuBar, panel, charts, notifications, shortcuts, theme, tools, extras
+        case general, menuBar, panel, today, chip, charts, notifications, shortcuts, theme, tools, extras
 
         /// What this subtree is called in the window. Here rather than in the UI layer
         /// because the reset menu lists sections, not panes — one pane now edits more
@@ -146,7 +153,9 @@ public final class SettingsStore {
             switch self {
             case .general: return "General"
             case .menuBar: return "Menu Bar"
-            case .panel: return "Panel"
+            case .panel: return "Now"
+            case .today: return "Today"
+            case .chip: return "Chip"
             case .charts: return "Charts"
             case .notifications: return "Notifications"
             case .shortcuts: return "Shortcuts"
