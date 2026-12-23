@@ -85,6 +85,12 @@ extension PanelWindowSuites {
             #expect(desk.store.settings.panel.size(of: .keepAwake) == .small)
             #expect(desk.store.settings.panel.visibleTools.first == .keepAwake)
 
+            // Clicked, the corner goes to the next size, and nothing is left in the hand.
+            let next = desk.point(.keepAwake, x: -10, y: 10)
+            await desk.send(.leftMouseDown, next)
+            await desk.send(.leftMouseUp, next)
+            #expect(desk.store.settings.panel.size(of: .keepAwake) == .medium)
+
             let minus = desk.point(.keepAwake, x: 3, y: 3)
             await desk.send(.leftMouseDown, minus)
             await desk.send(.leftMouseUp, minus)

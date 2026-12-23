@@ -19,6 +19,8 @@ struct ToolGridEditor: View {
     @State private var newSize: ToolSize?
 
     static let tileHeight: CGFloat = 60
+    static let cornerSide: CGFloat = 20
+    private static let space = "tools"
 
     private var panel: PanelSettings { settings.settings.panel }
     private var shown: [PanelTool] { order ?? panel.visibleTools }
@@ -50,6 +52,7 @@ struct ToolGridEditor: View {
                 }
             }
             .frame(width: ToolGrid.width, height: frames.values.map(\.maxY).max() ?? 0)
+            .coordinateSpace(name: Self.space)
             .frame(maxWidth: .infinity)
             if !hidden.isEmpty { tray }
         }
@@ -61,7 +64,7 @@ struct ToolGridEditor: View {
 
     private func tile(_ tool: PanelTool, isHeld: Bool) -> some View {
         ToolEditorTile(tool: tool, size: size(tool), isHeld: isHeld,
-                       hide: { hide(tool) }, resize: resize(tool))
+                       hide: { hide(tool) })
             .contentShape(Rectangle())
             .gesture(drag(tool))
             .contextMenu {
@@ -112,38 +115,57 @@ struct ToolGridEditor: View {
 
     // MARK: Moving
 
+    /// One gesture for the whole tile, that moves it or, begun at the corner, resizes it.
+    /// Two gestures one over the other would compete for the same press, and the one that
+    /// is cancelled never says that it ended.
     private func drag(_ tool: PanelTool) -> some Gesture {
-        DragGesture(minimumDistance: 3, coordinateSpace: .global)
+        DragGesture(minimumDistance: 0, coordinateSpace: .named(Self.space))
             .onChanged { value in
-                guard resizing == nil else { return }
-                if held == nil {
-                    origin = ToolGrid.frames(shown, height: Self.tileHeight, size: size)[tool] ?? .zero
-                    order = shown
-                    withAnimation(Self.glide) { held = tool }
-                    Haptics.move()
-                }
-                guard held == tool else { return }
-                travel = value.translation
-                let finger = CGPoint(x: origin.midX + travel.width, y: origin.midY + travel.height)
-                let frames = ToolGrid.frames(shown, height: Self.tileHeight, size: size)
-                let over = frames.first { $0.key != tool && $0.value.contains(finger) }?.key
-                guard over != passed else { return }
-                passed = over
-                guard let over else { return }
-                withAnimation(Self.glide) { order = Self.moving(tool, onto: over, in: shown) }
-                Haptics.move()
+                if held == nil, resizing == nil { begin(tool, value) }
+                if resizing == tool { pull(tool, by: value.translation) }
+                if held == tool { move(tool, by: value.translation) }
             }
-            .onEnded { _ in
-                guard held == tool else { return }
-                let final = shown
-                withAnimation(Self.glide) {
-                    held = nil
-                    travel = .zero
-                }
-                passed = nil
-                Haptics.move(.firm)
-                if final == panel.visibleTools { order = nil } else { save(final) }
+            .onEnded { value in
+                if resizing == tool { endResizing(tool, value.translation) }
+                if held == tool { endMoving() }
             }
+    }
+
+    private func begin(_ tool: PanelTool, _ value: DragGesture.Value) {
+        guard let frame = ToolGrid.frames(shown, height: Self.tileHeight, size: size)[tool] else { return }
+        let corner = CGRect(x: frame.maxX - Self.cornerSide, y: frame.minY, width: Self.cornerSide, height: Self.cornerSide)
+        if corner.contains(value.startLocation) {
+            resizing = tool
+            newSize = panel.size(of: tool)
+        } else if hypot(value.translation.width, value.translation.height) >= 3 {
+            origin = frame
+            order = shown
+            withAnimation(Self.glide) { held = tool }
+            Haptics.move()
+        }
+    }
+
+    private func move(_ tool: PanelTool, by translation: CGSize) {
+        travel = translation
+        let finger = CGPoint(x: origin.midX + travel.width, y: origin.midY + travel.height)
+        let frames = ToolGrid.frames(shown, height: Self.tileHeight, size: size)
+        let over = frames.first { $0.key != tool && $0.value.contains(finger) }?.key
+        guard over != passed else { return }
+        passed = over
+        guard let over else { return }
+        withAnimation(Self.glide) { order = Self.moving(tool, onto: over, in: shown) }
+        Haptics.move()
+    }
+
+    private func endMoving() {
+        let final = shown
+        withAnimation(Self.glide) {
+            held = nil
+            travel = .zero
+        }
+        passed = nil
+        Haptics.move(.firm)
+        if final == panel.visibleTools { order = nil } else { save(final) }
     }
 
     /// The order after `tool` takes the place of `target`, which moves toward where
@@ -172,33 +194,23 @@ struct ToolGridEditor: View {
 
     /// Pulled, the corner goes from size to size under the finger. Clicked, it goes to
     /// the next one.
-    private func resize(_ tool: PanelTool) -> AnyGesture<Void> {
-        AnyGesture(DragGesture(minimumDistance: 0, coordinateSpace: .global)
-            .onChanged { value in
-                if resizing == nil {
-                    resizing = tool
-                    newSize = panel.size(of: tool)
-                }
-                guard resizing == tool else { return }
-                let next = Self.size(of: tool, from: panel.size(of: tool), pulled: value.translation.width)
-                guard next != newSize else { return }
-                withAnimation(Self.glide) { newSize = next }
-                Haptics.move()
-            }
-            .onEnded { value in
-                guard resizing == tool else { return }
-                let isClick = abs(value.translation.width) < 3 && abs(value.translation.height) < 3
-                let final = isClick ? Self.next(after: panel.size(of: tool), of: tool) : newSize
-                withAnimation(Self.glide) {
-                    resizing = nil
-                    newSize = nil
-                    if let final, final != panel.size(of: tool) {
-                        settings.update { $0.panel.toolSizes[tool] = final }
-                    }
-                }
-                Haptics.move(.firm)
-            }
-            .map { _ in })
+    private func pull(_ tool: PanelTool, by translation: CGSize) {
+        let next = Self.size(of: tool, from: panel.size(of: tool), pulled: translation.width)
+        guard next != newSize else { return }
+        withAnimation(Self.glide) { newSize = next }
+        Haptics.move()
+    }
+
+    private func endResizing(_ tool: PanelTool, _ translation: CGSize) {
+        let now = panel.size(of: tool)
+        let isClick = abs(translation.width) < 3 && abs(translation.height) < 3
+        let final = isClick ? Self.next(after: now, of: tool) : Self.size(of: tool, from: now, pulled: translation.width)
+        withAnimation(Self.glide) {
+            resizing = nil
+            newSize = nil
+            if final != now { settings.update { $0.panel.toolSizes[tool] = final } }
+        }
+        Haptics.move(.firm)
     }
 
     /// The size whose width is nearest to where the corner was pulled.
@@ -247,7 +259,6 @@ private struct ToolEditorTile: View {
     let size: ToolSize
     let isHeld: Bool
     let hide: () -> Void
-    let resize: AnyGesture<Void>
 
     @State private var isHovering = false
 
@@ -279,9 +290,7 @@ private struct ToolEditorTile: View {
                 Image(systemName: "arrow.down.left.and.arrow.up.right")
                     .font(.system(size: 8, weight: .bold))
                     .foregroundStyle(isHovering ? Design.Palette.primaryText : Design.Palette.secondaryText)
-                    .frame(width: 20, height: 20)
-                    .contentShape(Rectangle())
-                    .highPriorityGesture(resize)
+                    .frame(width: ToolGridEditor.cornerSide, height: ToolGridEditor.cornerSide)
                     .help("Drag to resize")
             }
             .scaleEffect(isHeld ? 1.04 : 1)
