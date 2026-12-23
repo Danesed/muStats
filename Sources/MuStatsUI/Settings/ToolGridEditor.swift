@@ -17,6 +17,7 @@ struct ToolGridEditor: View {
     @State private var passed: PanelTool?
     @State private var resizing: PanelTool?
     @State private var newSize: ToolSize?
+    @GestureState private var isPressed = false
 
     static let tileHeight: CGFloat = 60
     static let cornerSide: CGFloat = 20
@@ -52,7 +53,11 @@ struct ToolGridEditor: View {
                 }
             }
             .frame(width: ToolGrid.width, height: frames.values.map(\.maxY).max() ?? 0)
+            .contentShape(Rectangle())
+            .gesture(arranging)
             .coordinateSpace(name: Self.space)
+            // After the end of the gesture, if there is one, has had its turn.
+            .onChange(of: isPressed) { if !isPressed { Task { letGo() } } }
             .frame(maxWidth: .infinity)
             if !hidden.isEmpty { tray }
         }
@@ -66,7 +71,6 @@ struct ToolGridEditor: View {
         ToolEditorTile(tool: tool, size: size(tool), isHeld: isHeld,
                        hide: { hide(tool) })
             .contentShape(Rectangle())
-            .gesture(drag(tool))
             .contextMenu {
                 Picker("Size", selection: Binding(get: { size(tool) }, set: { set(tool, to: $0) })) {
                     ForEach(tool.sizes, id: \.self) { Text(localizing: $0.label).tag($0) }
@@ -115,24 +119,35 @@ struct ToolGridEditor: View {
 
     // MARK: Moving
 
-    /// One gesture for the whole tile, that moves it or, begun at the corner, resizes it.
-    /// Two gestures one over the other would compete for the same press, and the one that
-    /// is cancelled never says that it ended.
-    private func drag(_ tool: PanelTool) -> some Gesture {
+    /// One gesture for the whole grid, that moves the tile it begins on or, begun at the
+    /// corner, resizes it. The grid stays where it is: a gesture on the tile is cancelled
+    /// when the tile shrinks from under the pointer, which it does at once with Reduce Motion.
+    private var arranging: some Gesture {
         DragGesture(minimumDistance: 0, coordinateSpace: .named(Self.space))
+            .updating($isPressed) { _, pressed, _ in pressed = true }
             .onChanged { value in
-                if held == nil, resizing == nil { begin(tool, value) }
-                if resizing == tool { pull(tool, by: value.translation) }
-                if held == tool { move(tool, by: value.translation) }
+                if held == nil, resizing == nil { begin(value) }
+                if let resizing { pull(resizing, by: value.translation) }
+                if let held { move(held, by: value.translation) }
             }
             .onEnded { value in
-                if resizing == tool { endResizing(tool, value.translation) }
-                if held == tool { endMoving() }
+                if let resizing { endResizing(resizing, value.translation) }
+                if held != nil { endMoving() }
             }
     }
 
-    private func begin(_ tool: PanelTool, _ value: DragGesture.Value) {
-        guard let frame = ToolGrid.frames(shown, height: Self.tileHeight, size: size)[tool] else { return }
+    /// A cancelled gesture never says that it ended: what it held is put back.
+    private func letGo() {
+        guard !isPressed, held != nil || resizing != nil else { return }
+        withAnimation(Self.glide) {
+            (held, resizing, newSize, passed, order) = (nil, nil, nil, nil, nil)
+            travel = .zero
+        }
+    }
+
+    private func begin(_ value: DragGesture.Value) {
+        let frames = ToolGrid.frames(shown, height: Self.tileHeight, size: size)
+        guard let (tool, frame) = frames.first(where: { $0.value.contains(value.startLocation) }) else { return }
         let corner = CGRect(x: frame.maxX - Self.cornerSide, y: frame.minY, width: Self.cornerSide, height: Self.cornerSide)
         if corner.contains(value.startLocation) {
             resizing = tool

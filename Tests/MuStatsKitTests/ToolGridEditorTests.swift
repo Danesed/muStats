@@ -9,6 +9,13 @@ extension PanelWindowSuites {
     @Suite("Arranging the tools by hand")
     @MainActor
     struct ToolGridEditorTests {
+        /// Waits for what an event does, 5 seconds at most.
+        private func settled(_ isDone: () -> Bool) async -> Bool {
+            let end = ContinuousClock.now + .seconds(5)
+            while !isDone(), ContinuousClock.now < end { try? await Task.sleep(for: .milliseconds(10)) }
+            return isDone()
+        }
+
         @MainActor
         private final class Desk {
             let store = SettingsStore(directory: FileManager.default.temporaryDirectory
@@ -70,8 +77,7 @@ extension PanelWindowSuites {
             try? await Task.sleep(for: .milliseconds(100))
             let before = desk.store.settings.panel.visibleTools
             await desk.drag(from: desk.point(.keepAwake, x: 60, y: 28), to: desk.point(before[1], x: 60, y: 28))
-            let after = desk.store.settings.panel.visibleTools
-            #expect(after == [before[1], before[0]] + before.dropFirst(2))
+            #expect(await settled { desk.store.settings.panel.visibleTools == [before[1], before[0]] + before.dropFirst(2) })
             #expect(felt >= 1)
         }
 
@@ -82,19 +88,19 @@ extension PanelWindowSuites {
             try? await Task.sleep(for: .milliseconds(100))
             let corner = desk.point(.keepAwake, x: -10, y: 10)
             await desk.drag(from: corner, to: NSPoint(x: corner.x - 95, y: corner.y))
-            #expect(desk.store.settings.panel.size(of: .keepAwake) == .small)
+            #expect(await settled { desk.store.settings.panel.size(of: .keepAwake) == .small })
             #expect(desk.store.settings.panel.visibleTools.first == .keepAwake)
 
             // Clicked, the corner goes to the next size, and nothing is left in the hand.
             let next = desk.point(.keepAwake, x: -10, y: 10)
             await desk.send(.leftMouseDown, next)
             await desk.send(.leftMouseUp, next)
-            #expect(desk.store.settings.panel.size(of: .keepAwake) == .medium)
+            #expect(await settled { desk.store.settings.panel.size(of: .keepAwake) == .medium })
 
             let minus = desk.point(.keepAwake, x: 3, y: 3)
             await desk.send(.leftMouseDown, minus)
             await desk.send(.leftMouseUp, minus)
-            #expect(desk.store.settings.panel.hiddenTools == [.keepAwake])
+            #expect(await settled { desk.store.settings.panel.hiddenTools == [.keepAwake] })
         }
 
         @Test("The chip on the Microphone tile takes the keys that mute, and not a bare letter")
@@ -123,7 +129,7 @@ extension PanelWindowSuites {
             try await Task.sleep(for: .milliseconds(30))
             press(.leftMouseUp)
             try await Task.sleep(for: .milliseconds(100))
-            #expect(ShortcutRecorderField.isListening)
+            #expect(await settled { ShortcutRecorderField.isListening })
             key([])
             #expect(store.settings.shortcuts.bindings[.muteMicrophone] == nil)
             key([.control, .option])
@@ -156,13 +162,13 @@ extension PanelWindowSuites {
                 }
             }
             try await click(26)
-            #expect(switched == 1 && expanded == 0)
+            #expect(await settled { switched == 1 } && expanded == 0)
             // Beside, above and before the disc, the name, the middle, the arrow, the very edge.
             let places: [(CGFloat, CGFloat)] = [(43, 24), (26, 44), (5, 24), (58, 24), (110, 24), (158, 24), (178, 24)]
             for (index, (x, y)) in places.enumerated() {
                 try await click(x, y)
                 try await Task.sleep(for: .milliseconds(50))
-                #expect(switched == 1 && expanded == index + 1, "at \(x), \(y)")
+                #expect(await settled { expanded == index + 1 } && switched == 1, "at \(x), \(y)")
             }
         }
     }
