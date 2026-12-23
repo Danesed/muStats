@@ -76,6 +76,10 @@ render menubar-icons  menuBar --scenario nominal \
 MUSTATS_RENDER_AWAKE=179 MUSTATS_RENDER_FANS=1 MUSTATS_RENDER_LID=1 \
   render menubar-tools menuBar --scenario nominal
 
+# The twelve drawings of each indicator.
+MUSTATS_RENDER_LOOKS=battery render menubar-battery menuBar --scenario nominal
+MUSTATS_RENDER_LOOKS=wifi    render menubar-wifi    menuBar --scenario nominal
+
 # The rings alone, once per colour set: the one readout asked for is already a ring.
 for colors in aurora ocean sunset neon mono fitness; do
   MUSTATS_RINGS=1 MUSTATS_RING_COLORS=$colors one "$DOCS/rings/$colors.png" \
@@ -89,6 +93,7 @@ done
 
 # The README shows some of the website's dark pictures.
 for name in menubar-base menubar-graphs menubar-icons menubar-rings menubar-tools \
+            menubar-battery menubar-wifi \
             panel-actions panel-alert panel-apps panel-chip panel-today panel-tools settings-tools; do
   cp "$OUT/dark/$name.png" "$DOCS/$name.png"
 done

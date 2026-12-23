@@ -123,6 +123,13 @@ Icon with text, time left and the battery indicator:
 
 <img src="docs/screenshots/menubar-icons.png" alt="Temperature, fan speed, disk free and uptime with icons, battery time left and battery indicator" height="37">
 
+**Battery and Wi-Fi.** Twelve drawings each, with or without the percentage. On the hotspot of
+an iPhone, Wi-Fi shows the two links, as macOS does.
+
+<img src="docs/screenshots/menubar-battery.png" alt="The twelve battery drawings" height="37">
+
+<img src="docs/screenshots/menubar-wifi.png" alt="The twelve Wi-Fi drawings" height="37">
+
 The pills of the tools that are on, here Keep Awake with the lid closed and the fans at
 40%:
 

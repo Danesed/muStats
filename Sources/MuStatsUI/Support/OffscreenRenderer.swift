@@ -112,6 +112,22 @@ public enum OffscreenRenderer {
         }
     }
 
+    /// `MUSTATS_RENDER_LOOKS=battery` or `wifi`: every drawing of that indicator in one bar.
+    private static func everyLook(of metric: MenuBarMetric) -> [MenuBarItemRender] {
+        var menuBar = MenuBarSettings(items: [MenuBarItemConfig(metric: metric, style: metric.supportedStyles[0])])
+        menuBar.showsBatteryPercentage = false
+        var snapshot = SystemSnapshot()
+        snapshot.power = .value(PowerSnapshot(hasBattery: true, percentage: 65, isCharging: false, isPluggedIn: false))
+        snapshot.network = .value(NetworkSnapshot(connectionType: .wifi, wifi: WiFiInfo(rssi: -68)))
+        func item() -> [MenuBarItemRender] {
+            MenuBarRenderModel(snapshot: snapshot, history: MetricHistory(),
+                               settings: MuStatsKit.Settings(menuBar: menuBar), isStale: false).items
+        }
+        return metric == .battery
+            ? BatteryLook.allCases.flatMap { menuBar.batteryLook = $0; return item() }
+            : WiFiLook.allCases.flatMap { menuBar.wifiLook = $0; return item() }
+    }
+
     /// The status item is a hand-drawn AppKit view, so it is captured through the
     /// view's own display path rather than SwiftUI's renderer — this is the exact
     /// code that runs in the real menu bar.
@@ -142,7 +158,7 @@ public enum OffscreenRenderer {
         // `MUSTATS_RENDER_LID=1` renders keep awake as held with the lid closed, which
         // only the helper can report and no setting stands in for.
         let lidHeld = ProcessInfo.processInfo.environment["MUSTATS_RENDER_LID"] != nil
-        let model = MenuBarRenderModel(snapshot: request.scenario.snapshot,
+        var model = MenuBarRenderModel(snapshot: request.scenario.snapshot,
                                        history: request.scenario.history,
                                        settings: settings,
                                        isStale: false,
@@ -150,6 +166,9 @@ public enum OffscreenRenderer {
                                            ? .init(keepAwakeActive: settings.general.keepAwake,
                                                    lidClosedActive: true)
                                            : nil)
+        if let metric = ProcessInfo.processInfo.environment["MUSTATS_RENDER_LOOKS"].flatMap(MenuBarMetric.init(rawValue:)) {
+            model.items = everyLook(of: metric)
+        }
         let view = MenuBarContentView(frame: .zero)
         view.appearance = appearance
         view.update(with: model)
