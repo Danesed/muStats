@@ -4,6 +4,33 @@ Each release has up to three groups: New, Improved and Fixed. `Scripts/appcast.p
 this file, so the update window and this page always say the same thing. Keep the
 headings exactly as they are below.
 
+## 0.3.1
+
+### New
+
+- Tools is now a grid of tiles, like Control Center. The round icon turns a tool on or
+  off: Keep Awake stays on until you turn it off, and Fans run at full speed. Press the
+  rest of the tile to show the slider and choose a time or a speed.
+- In Settings > Tools, drag a tile to move it and drag its corner to make it small, medium
+  or large. The trackpad taps at each place and each size.
+- Extras, a new tab with switches that are only on or off: Block Music, Hide Desktop Icons
+  and Lock Keyboard, which was in Tools. Choose and reorder them in Settings > Extras, or
+  hide the tab.
+- Microphone has your mute shortcut on its tile: click it and press the keys.
+- Microphone shows which app is using it, and lets you choose a microphone for each app.
+  The Mac switches to it while the app records, and back when it stops. Works with apps
+  that use the Mac's microphone. Needs macOS 14.4.
+- Today lists the most active processes of the day.
+
+### Improved
+
+- Small text is easier to read, in light and in dark.
+- Network keeps DNS, IPv6 and MAC addresses under Details.
+- Bluetooth devices in Battery take one line each, orange at 20% or less.
+- The sliders of Monitor and Sound by App have no tick marks. The lists in Settings have
+  one frame.
+- The text in the app is simpler and more direct, in English and in Italian.
+
 ## 0.3.0
 
 ### New

@@ -71,7 +71,7 @@ behaves differently, please [open an issue](https://github.com/Danesed/muStats/i
 
 ## Tools
 
-A tab in the panel. Choose the tools and their order in Settings > Tools.
+A tab in the panel, with a tile for each tool. Move and resize the tiles in Settings > Tools.
 
 | Tool | What it does | Needs |
 | --- | --- | --- |
@@ -79,13 +79,23 @@ A tab in the panel. Choose the tools and their order in Settings > Tools.
 | **Fans** | Speed from Auto to Max. | Apple silicon, helper |
 | **Monitor** | Brightness and volume of external monitors. | Apple silicon, DDC/CI |
 | **Sound by App** | A volume for each app that is playing, and where it plays: the Mac, a monitor or headphones. | System Audio Recording permission |
-| **Microphone** | Mutes every microphone, for every app. With Bluetooth headphones, can keep the Mac's microphone in use. | |
-| **Keyboard Lock** | Turns the keys off so you can clean them. | |
+| **Microphone** | Mutes every microphone, shows which app is using one, and lets you choose one for each app. With Bluetooth headphones, can keep the Mac's microphone in use. | macOS 14.4, for the choice by app |
 | **Eject Disks** | Ejects external disks and names the app that blocks one. | |
 | **USB-C Cable** | Speed and power of each connected cable, and the speed of each device on a hub. | Apple silicon |
 
 You install the helper once, with your password, and can remove it at any time. μStats
 never records sound. A small pill in the menu bar shows that a tool is on.
+
+## Extras
+
+A tab in the panel with switches that are only on or off. Choose and reorder them in
+Settings > Extras, or hide the tab.
+
+| Switch | What it does |
+| --- | --- |
+| **Block Music** | Apple Music does not open, also when you press Play. |
+| **Hide Desktop Icons** | Uses the setting in System Settings > Desktop & Dock. The files stay in the Desktop folder. |
+| **Lock Keyboard** | Turns the keys off so you can clean them. |
 
 ## The menu bar
 
@@ -150,7 +160,7 @@ left and power draw; fan speed; uptime.
 
 **Tools**
 
-<img src="docs/screenshots/panel-tools.png" alt="Tools: a card for each tool, with Keep Awake on and the fans at 40%" width="380">
+<img src="docs/screenshots/panel-tools.png" alt="Tools: a tile for each tool, with Keep Awake on and the fans at 40%" width="380">
 
 </td>
 <td valign="top">
@@ -173,7 +183,7 @@ left and power draw; fan speed; uptime.
 
 **Tools settings**
 
-<img src="docs/screenshots/settings-tools.png" alt="Tools settings: the list of tools, Keep Awake, the fans and Sound by App" width="420">
+<img src="docs/screenshots/settings-tools.png" alt="Tools settings: the tools as tiles to move and resize" width="420">
 
 </td>
 </tr>
