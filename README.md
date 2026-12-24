@@ -79,9 +79,10 @@ A tab in the panel, with a tile for each tool. Move and resize the tiles in Sett
 | **Fans** | Speed from Auto to Max. | Apple silicon, helper |
 | **Monitor** | Brightness and volume of external monitors. | Apple silicon, DDC/CI |
 | **Sound by App** | A volume for each app that is playing, and where it plays: the Mac, a monitor or headphones. | System Audio Recording permission |
-| **Microphone** | Mutes every microphone, shows which app is using one, and lets you choose one for each app. With Bluetooth headphones, can keep the Mac's microphone in use. | macOS 14.4, for the choice by app |
+| **Microphone** | Mutes every microphone, shows which app is using one, and lets you choose one for each app. Sets the level, and can lock it so that apps do not change it. | macOS 14.4, for the choice by app |
 | **Eject Disks** | Ejects external disks and names the app that blocks one. | |
 | **USB-C Cable** | Speed and power of each connected cable, and the speed of each device on a hub. | Apple silicon |
+| **Blocked Shortcuts** | Appears when an app has Secure Input on, and names it. Shortcuts of other apps can fail then. | |
 
 You install the helper once, with your password, and can remove it at any time. μStats
 never records sound. A small pill in the menu bar shows that a tool is on.
@@ -93,6 +94,9 @@ Settings > Extras, or hide the tab.
 
 | Switch | What it does |
 | --- | --- |
+| **Sound Output Order** | A monitor or a dock takes the sound only if it is higher in your list. |
+| **Microphone Order** | Headphones become the microphone only if they are higher in your list. |
+| **Center Balance** | Left and right stay equal. |
 | **Block Music** | Apple Music does not open, also when you press Play. |
 | **Hide Desktop Icons** | Uses the setting in System Settings > Desktop & Dock. The files stay in the Desktop folder. |
 | **Lock Keyboard** | Turns the keys off so you can clean them. |

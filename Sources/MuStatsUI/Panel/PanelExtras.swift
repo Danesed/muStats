@@ -25,6 +25,9 @@ struct PanelExtras: View {
 
     private func isOn(_ extra: PanelExtra) -> Binding<Bool> {
         switch extra {
+        case .outputOrder: settings.binding(\.general.keepsOutputOrder)
+        case .microphoneOrder: settings.binding(\.general.keepsMicrophoneOrder)
+        case .centerBalance: settings.binding(\.general.centersBalance)
         case .blockMusic: settings.binding(\.general.blocksMusic)
         case .hideDesktopIcons:
             Binding(get: { hidesIcons }, set: { hidesIcons = $0; DesktopIcons.areHidden = $0 })

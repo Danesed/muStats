@@ -93,7 +93,7 @@ public enum PanelSelfCheck {
 
         // The tab goes when its last switch does, and the panel falls back to Now.
         controller.layout?.selectedTab = .extras
-        settings.update { $0.panel.hiddenExtras = [.blockMusic, .lockKeyboard] }
+        settings.update { $0.panel.hiddenExtras = Set(PanelExtra.allCases).subtracting([.hideDesktopIcons]) }
         note(await settle("one extra", controller, anchor, screen))
         settings.update { $0.panel.hiddenExtras = Set(PanelExtra.allCases) }
         note(await settle("every extra hidden", controller, anchor, screen))

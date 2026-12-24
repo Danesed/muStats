@@ -1299,9 +1299,18 @@ public struct GeneralSettings: Sendable, Codable, Equatable {
     /// The volume each microphone had before it was muted, by device identifier. Kept on
     /// disk so a crash while muted does not lose them.
     public var microphoneVolumes: [String: Double]
-    /// Bluetooth headphones do not become the microphone. Off by default: it changes
-    /// what macOS does.
-    public var keepsMacMicrophone: Bool
+    /// The level of a microphone goes back to the one here, by device identifier, when an
+    /// app changes it.
+    public var locksMicrophoneLevel: Bool
+    public var microphoneLevels: [String: Double]
+    /// The Mac follows the lists below when a device connects or goes, and not the device
+    /// connected last. Off by default: it changes what macOS does.
+    public var keepsOutputOrder: Bool
+    public var keepsMicrophoneOrder: Bool
+    public var outputOrder: [RankedDevice]
+    public var microphoneOrder: [RankedDevice]
+    /// Left and right are put back equal when they are not.
+    public var centersBalance: Bool
     /// Apple Music is ended whenever it starts.
     public var blocksMusic: Bool
     /// The microphone the Mac moves to while an app records, by bundle identifier. An app
@@ -1333,7 +1342,13 @@ public struct GeneralSettings: Sendable, Codable, Equatable {
                 efficiencyApps: [String: String] = [:],
                 microphoneMuted: Bool = false,
                 microphoneVolumes: [String: Double] = [:],
-                keepsMacMicrophone: Bool = false,
+                locksMicrophoneLevel: Bool = false,
+                microphoneLevels: [String: Double] = [:],
+                keepsOutputOrder: Bool = false,
+                keepsMicrophoneOrder: Bool = false,
+                outputOrder: [RankedDevice] = [],
+                microphoneOrder: [RankedDevice] = [],
+                centersBalance: Bool = false,
                 blocksMusic: Bool = false,
                 appMicrophones: [String: ChosenMicrophone] = [:],
                 hapticFeedback: Bool = true) {
@@ -1360,7 +1375,13 @@ public struct GeneralSettings: Sendable, Codable, Equatable {
         self.efficiencyApps = efficiencyApps.filter { !$0.key.isEmpty }
         self.microphoneMuted = microphoneMuted
         self.microphoneVolumes = microphoneVolumes
-        self.keepsMacMicrophone = keepsMacMicrophone
+        self.locksMicrophoneLevel = locksMicrophoneLevel
+        self.microphoneLevels = microphoneLevels
+        self.keepsOutputOrder = keepsOutputOrder
+        self.keepsMicrophoneOrder = keepsMicrophoneOrder
+        self.outputOrder = outputOrder
+        self.microphoneOrder = microphoneOrder
+        self.centersBalance = centersBalance
         self.blocksMusic = blocksMusic
         self.appMicrophones = appMicrophones.filter { !$0.key.isEmpty }
         self.hapticFeedback = hapticFeedback
@@ -1374,12 +1395,15 @@ public struct GeneralSettings: Sendable, Codable, Equatable {
         case fetchesPublicIP, showsDockIcon, keepAwake, keepAwakeUntil, keepAwakeWhile, keepAwakeLidClosed
         case fanPercent
         case appVolumes, appOutputs, soundByAppEnabled, efficiencyApps
-        case microphoneMuted, microphoneVolumes, keepsMacMicrophone, blocksMusic, appMicrophones, hapticFeedback
+        case microphoneMuted, microphoneVolumes, blocksMusic, appMicrophones, hapticFeedback
+        case locksMicrophoneLevel, microphoneLevels, keepsOutputOrder, keepsMicrophoneOrder
+        case outputOrder, microphoneOrder, centersBalance
     }
 
-    /// Read, never written: 0.2.4 stored the fans as an on/off switch.
+    /// Read, never written: 0.2.4 stored the fans as an on/off switch, and up to 0.3.2 the
+    /// microphones had one rule, that Bluetooth headphones come after the Mac's own.
     private enum LegacyKeys: String, CodingKey {
-        case fansMaximum
+        case fansMaximum, keepsMacMicrophone
     }
 
     public init(from decoder: Decoder) throws {
@@ -1409,7 +1433,13 @@ public struct GeneralSettings: Sendable, Codable, Equatable {
         efficiencyApps = c.value(.efficiencyApps, or: [:]).filter { !$0.key.isEmpty }
         microphoneMuted = c.value(.microphoneMuted, or: false)
         microphoneVolumes = c.value(.microphoneVolumes, or: [:])
-        keepsMacMicrophone = c.value(.keepsMacMicrophone, or: false)
+        locksMicrophoneLevel = c.value(.locksMicrophoneLevel, or: false)
+        microphoneLevels = c.value(.microphoneLevels, or: [:])
+        keepsOutputOrder = c.value(.keepsOutputOrder, or: false)
+        keepsMicrophoneOrder = c.value(.keepsMicrophoneOrder, or: legacy.value(.keepsMacMicrophone, or: false))
+        outputOrder = c.value(.outputOrder, or: [])
+        microphoneOrder = c.value(.microphoneOrder, or: [])
+        centersBalance = c.value(.centersBalance, or: false)
         blocksMusic = c.value(.blocksMusic, or: false)
         appMicrophones = c.value(.appMicrophones, or: [:]).filter { !$0.key.isEmpty }
         hapticFeedback = c.value(.hapticFeedback, or: true)

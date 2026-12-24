@@ -36,9 +36,19 @@ enum Microphones {
         AudioHAL.objects(AudioHAL.system, kAudioHardwarePropertyDevices).filter { id in
             guard !AudioHAL.objects(id, kAudioDevicePropertyStreams, scope: kAudioObjectPropertyScopeInput).isEmpty
             else { return false }
-            let kind = transport(id)
-            return kind != kAudioDeviceTransportTypeVirtual && kind != kAudioDeviceTransportTypeAggregate
+            return !isVirtual(id)
         }
+    }
+
+    static func isVirtual(_ id: AudioObjectID) -> Bool {
+        let kind = transport(id)
+        return kind == kAudioDeviceTransportTypeVirtual || kind == kAudioDeviceTransportTypeAggregate
+    }
+
+    /// The Mac's microphone now, also when it is not one of `all()`.
+    static func inUse() -> String? {
+        AudioHAL.value(AudioHAL.system, kAudioHardwarePropertyDefaultInputDevice, initial: AudioHAL.unknown)
+            .flatMap { AudioHAL.string($0, kAudioDevicePropertyDeviceUID) }
     }
 
     static func find(_ uid: String) -> AudioObjectID? {

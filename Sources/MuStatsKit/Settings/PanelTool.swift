@@ -29,7 +29,7 @@ public enum ToolSize: String, Sendable, Codable, CaseIterable {
 
 /// The tools of the Tools tab, in the order they come in before anybody moves one.
 public enum PanelTool: String, Sendable, Codable, CodingKeyRepresentable, CaseIterable, Identifiable {
-    case keepAwake, fans, monitors, sound, microphone, disks, cable
+    case keepAwake, fans, monitors, sound, microphone, disks, cable, secureInput
 
     public var id: String { rawValue }
 
@@ -42,6 +42,7 @@ public enum PanelTool: String, Sendable, Codable, CodingKeyRepresentable, CaseIt
         case .microphone: return "Microphone"
         case .disks: return "Eject Disks"
         case .cable: return "USB-C Cable"
+        case .secureInput: return "Blocked Shortcuts"
         }
     }
 
@@ -54,6 +55,7 @@ public enum PanelTool: String, Sendable, Codable, CodingKeyRepresentable, CaseIt
         case .microphone: return "mic.fill"
         case .disks: return "eject.fill"
         case .cable: return "cable.connector"
+        case .secureInput: return "lock.fill"
         }
     }
 
@@ -61,14 +63,14 @@ public enum PanelTool: String, Sendable, Codable, CodingKeyRepresentable, CaseIt
     /// could do.
     public var sizes: [ToolSize] {
         switch self {
-        case .monitors, .cable: [.medium, .large]
+        case .monitors, .cable, .secureInput: [.medium, .large]
         default: ToolSize.allCases
         }
     }
 
     public var defaultSize: ToolSize {
         switch self {
-        case .microphone, .monitors, .sound: .large
+        case .microphone, .monitors, .sound, .secureInput: .large
         default: .medium
         }
     }
@@ -80,6 +82,7 @@ public enum PanelTool: String, Sendable, Codable, CodingKeyRepresentable, CaseIt
         case .monitors: return "With an external monitor"
         case .disks: return "With an external disk"
         case .cable: return "With a USB-C port in use"
+        case .secureInput: return "While an app blocks shortcuts"
         default: return nil
         }
     }

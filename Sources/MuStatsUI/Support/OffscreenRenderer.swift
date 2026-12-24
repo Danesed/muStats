@@ -434,10 +434,18 @@ enum PreviewEngine {
                 settings.panel.toolSizes[tool] = ToolSize(rawValue: parts[1])
             }
         }
-        // `MUSTATS_RENDER_MICROPHONE=mac` renders the Mac's microphone kept in use with
-        // headphones connected.
-        if ProcessInfo.processInfo.environment["MUSTATS_RENDER_MICROPHONE"] == "mac" {
-            settings.general.keepsMacMicrophone = true
+        if ProcessInfo.processInfo.environment["MUSTATS_RENDER_MICROPHONE"] == "locked" {
+            settings.general.locksMicrophoneLevel = true
+        }
+        // `MUSTATS_RENDER_ORDER=1` renders the outputs and the microphones in order.
+        if ProcessInfo.processInfo.environment["MUSTATS_RENDER_ORDER"] != nil {
+            settings.general.keepsOutputOrder = true
+            settings.general.keepsMicrophoneOrder = true
+            settings.general.outputOrder = [.init(uid: "headphones", name: "AirPods Pro", kind: .headphones),
+                                            .init(uid: "mac", name: "MacBook Pro Speakers", kind: .mac),
+                                            .init(uid: "monitor", name: "LG ULTRAWIDE", kind: .monitor, isSkipped: true)]
+            settings.general.microphoneOrder = [.init(uid: "mac", name: "MacBook Pro Microphone", kind: .mac),
+                                                .init(uid: "headphones", name: "AirPods Pro", kind: .headphones)]
         }
         // `MUSTATS_RENDER_SOUND=1` renders the Sound tool open, with Safari at 60%
         // and Podcasts muted; `denied` adds the line shown without the permission.

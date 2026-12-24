@@ -47,8 +47,6 @@ struct MicrophoneMenu: View {
     let app: AppMicrophones.App
     let chosen: ChosenMicrophone?
     let microphones: [Microphone]
-    /// The picture of the place and not its name.
-    var isIcon = false
     let choose: (ChosenMicrophone?) -> Void
 
     private var isAway: Bool { chosen.map { choice in !microphones.contains { $0.uid == choice.uid } } ?? false }
@@ -65,10 +63,7 @@ struct MicrophoneMenu: View {
             if isAway, let chosen { option(chosen) { Text("\(chosen.name), not connected") } }
         } label: {
             ToolChip(isOn: chosen != nil && !isAway) {
-                if isIcon {
-                    let used = microphones.first { $0.uid == chosen?.uid } ?? microphones.first(where: \.isDefault)
-                    Image(systemName: used?.kind.symbol ?? "mic")
-                } else if let chosen { Text(verbatim: chosen.name) } else { Text("Same as the Mac") }
+                if let chosen { Text(verbatim: chosen.name) } else { Text("Same as the Mac") }
                 Image(systemName: "chevron.down").font(.system(size: 8, weight: .semibold))
             }
             .frame(maxWidth: 170, alignment: .trailing)
@@ -90,7 +85,7 @@ struct MicrophoneMenu: View {
     }
 }
 
-private extension Microphone.Kind {
+extension Microphone.Kind {
     var symbol: String {
         switch self {
         case .builtIn: "laptopcomputer"

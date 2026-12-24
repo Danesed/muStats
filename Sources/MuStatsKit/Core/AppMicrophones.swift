@@ -93,6 +93,9 @@ public final class AppMicrophones {
         apply()
     }
 
+    /// Makes a microphone the Mac's own, by hand.
+    public func use(_ uid: String) { wires.choose(uid) }
+
     /// Asked for by every settings change, so it does nothing when there is nothing to do.
     func apply() {
         guard settings.settings.general.appMicrophones != choices else { return }

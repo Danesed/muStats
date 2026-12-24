@@ -151,8 +151,12 @@ struct ToolsPane: View {
 
             Section {
                 Toggle("Mute every microphone", isOn: settings.binding(\.general.microphoneMuted))
-                Toggle("With Bluetooth headphones, use the Mac's microphone",
-                       isOn: settings.binding(\.general.keepsMacMicrophone))
+                if let level = powerTools == nil ? ToolSamples.microphoneLevel : powerTools?.microphoneLevel.level {
+                    LabeledContent("Level") {
+                        MicrophoneLevelRow(settings: settings, level: level, control: powerTools?.microphoneLevel, roomy: true)
+                            .frame(maxWidth: 320)
+                    }
+                }
                 if let open = powerTools?.microphone.open, !open.isEmpty {
                     SettingsCaution(String(localized: "Still on: \(open.joined(separator: ", "))"))
                 }
@@ -160,7 +164,8 @@ struct ToolsPane: View {
                 Text("Microphone")
             } footer: {
                 SettingsFootnote("Mute is for every app, and can have a key combination in Shortcuts. "
-                                 + "Headphones can sound worse while an app uses their microphone.")
+                                 + "The lock keeps the level when an app changes it. To choose which microphone comes first, "
+                                 + "use Microphone Order in Extras.")
             }
 
             // Its own section, on every Mac: the lid switch needs the helper on an
@@ -209,6 +214,7 @@ struct ToolsPane: View {
         }
         // The apps playing sound are listed only while this pane is open.
         .task { await powerTools?.sound.watchApps() }
+        .task { await powerTools?.microphoneLevel.watch() }
     }
 
     private var helperInstalled: Bool { powerTools?.fanHelperInstalled ?? false }

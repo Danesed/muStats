@@ -37,10 +37,7 @@ struct PanelTools: View {
     private var monitors: MonitorControls { powerTools?.monitors ?? ToolSamples.monitors }
     private var cables: USBCables { powerTools?.cables ?? ToolSamples.cables }
     private var disks: DiskEjector { powerTools?.disks ?? ToolSamples.disks }
-    /// Which microphone to use, while there are Bluetooth headphones to choose against.
-    private var microphones: MicrophoneChoice.Offer? {
-        powerTools == nil ? ToolSamples.microphones : powerTools?.microphoneChoice.offer
-    }
+    private var secureInput: SecureInput { powerTools?.secureInput ?? ToolSamples.secureInput }
 
     var body: some View {
         let chosen = panel.visibleTools
@@ -94,10 +91,13 @@ struct PanelTools: View {
             if follows(.disks) { await powerTools?.disks.watch() }
         }
         .task(id: follows(.microphone)) {
-            if follows(.microphone) { await powerTools?.microphoneChoice.watch() }
+            if follows(.microphone) { await powerTools?.microphoneLevel.watch() }
         }
         .task(id: follows(.microphone)) {
             if follows(.microphone) { await powerTools?.appMicrophones.watchApps() }
+        }
+        .task(id: follows(.secureInput)) {
+            if follows(.secureInput) { await powerTools?.secureInput.watch() }
         }
     }
 
@@ -124,13 +124,19 @@ struct PanelTools: View {
 
     /// The tools with a lever that a half-width tile has no room for.
     private func expansion(of tool: PanelTool) -> ToolExpansion? {
-        guard tool == .keepAwake || (tool == .fans && fansReady), size(tool) == .medium else { return nil }
+        guard tool == .keepAwake || (tool == .fans && fansReady) || (tool == .microphone && hasMore), size(tool) == .medium else { return nil }
         return ToolExpansion(isOpen: opened == tool) {
             withAnimation(Design.Motion.respectingAccessibility(Design.Motion.disclosure)) {
                 opened = opened == tool ? nil : tool
             }
         }
     }
+
+    private var microphoneLevel: Double? {
+        powerTools == nil ? ToolSamples.microphoneLevel : powerTools?.microphoneLevel.level
+    }
+    /// Whether the microphone has anything its half-width tile leaves out.
+    private var hasMore: Bool { microphoneLevel != nil || !microphoneApps.isEmpty }
 
     // MARK: Small tiles
 
@@ -157,7 +163,7 @@ struct PanelTools: View {
             }
         case .disks:
             SmallToolTile(tool: tool, value: DiskTool.summary(disks.entries), lit: false) { DiskTool.eject(disks) }
-        case .monitors, .cable: EmptyView()
+        case .monitors, .cable, .secureInput: EmptyView()
         }
     }
 
@@ -186,6 +192,7 @@ struct PanelTools: View {
         case .monitors: !monitors.monitors.isEmpty
         case .cable: cables.connections?.isEmpty == false
         case .disks: !disks.entries.isEmpty
+        case .secureInput: secureInput.holder != nil
         default: true
         }
     }
@@ -209,12 +216,16 @@ struct PanelTools: View {
                 SoundTool(settings: settings, sound: powerTools?.sound,
                           sample: powerTools == nil ? SoundTool.renderSample : nil, live: live)
             case .microphone:
-                MicrophoneTool(settings: settings, microphone: powerTools?.microphone, offer: microphones,
+                MicrophoneTool(settings: settings, microphone: powerTools?.microphone,
+                               level: microphoneLevel,
+                               levelControl: powerTools?.microphoneLevel,
                                apps: microphoneApps,
                                choices: powerTools?.appMicrophones.microphones ?? ToolSamples.allMicrophones,
+                               use: { powerTools?.appMicrophones.use($0) },
                                choose: { powerTools?.appMicrophones.choose($0, for: $1) })
             case .disks: DiskTool(ejector: disks)
             case .cable: CableTool(connections: cables.connections ?? [])
+            case .secureInput: if let holder = secureInput.holder { SecureInputTool(holder: holder) }
             }
         }
     }
@@ -496,12 +507,15 @@ struct MonitorTool: View {
 struct MicrophoneTool: View {
     let settings: SettingsStore
     var microphone: MicrophoneMute?
-    /// Set while Bluetooth headphones are connected: which microphone to use then.
-    var offer: MicrophoneChoice.Offer?
+    /// Nil for a microphone the Mac cannot turn up or down.
+    var level: Double?
+    var levelControl: MicrophoneLevel?
     var apps: [AppMicrophones.App] = []
     var choices: [Microphone] = []
+    var use: (String) -> Void = { _ in }
     var choose: (ChosenMicrophone?, String) -> Void = { _, _ in }
 
+    @Environment(\.toolHeaderIsAbove) private var isBelow
     @Environment(\.toolIsCompact) private var isCompact
 
     static func help(isMuted: Bool) -> String {
@@ -521,13 +535,13 @@ struct MicrophoneTool: View {
         if isCompact {
             HStack(spacing: Design.Space.s) {
                 keys
-                if let offer { headphones(offer) }
+                if choices.count > 1 { MicrophonePicker(microphones: choices, isIcon: true, choose: use) }
                 Spacer(minLength: 0)
-                if let user { MicrophoneMenu(app: user, chosen: general.appMicrophones[user.bundleID],
-                                             microphones: choices, isIcon: true) { choose($0, user.bundleID) } }
             }
         } else {
-            if let offer { headphones(offer) }
+            // Under its own tile the picker is in the tile already.
+            if choices.count > 1, !isBelow { MicrophonePicker(microphones: choices, choose: use) }
+            if let level { MicrophoneLevelRow(settings: settings, level: level, control: levelControl) }
             if !apps.isEmpty {
                 MicrophoneAppList(apps: apps, microphones: choices, chosen: general.appMicrophones, choose: choose)
             }
@@ -538,27 +552,6 @@ struct MicrophoneTool: View {
     }
 
     private var keys: some View { ShortcutRecorderField(action: .muteMicrophone, settings: settings, isChip: true) }
-
-    private func headphones(_ offer: MicrophoneChoice.Offer) -> some View {
-        let keeps = general.keepsMacMicrophone
-        return Button {
-            settings.update { $0.general.keepsMacMicrophone.toggle() }
-        } label: {
-            ToolChip(isOn: keeps) {
-                Image(systemName: offer.instead.kind == .builtIn ? "laptopcomputer" : "mic")
-                if isCompact {
-                } else if offer.instead.kind == .builtIn {
-                    Text("Use the Mac's microphone")
-                } else {
-                    Text("Use \(offer.instead.name)")
-                }
-            }
-        }
-        .buttonStyle(PressableButtonStyle())
-        .help("Bluetooth headphones do not become the microphone")
-        .accessibilityLabel(Text("Use \(offer.instead.name)"))
-        .accessibilityAddTraits(keeps ? [.isToggle, .isSelected] : .isToggle)
-    }
 }
 
 // MARK: - Disks
@@ -871,13 +864,21 @@ enum ToolSamples {
         .init(id: 0x0223_0000, name: "USB 10/100/1000 LAN", bitsPerSecond: 5_000_000_000, macAddress: "00:e0:4c:12:34:56"),
     ])
 
-    /// `MUSTATS_RENDER_MICROPHONE=headphones`: headphones in use; `mac` for the Mac's own.
-    static var microphones: MicrophoneChoice.Offer? {
-        guard let sample = asked("MICROPHONE") else { return nil }
-        let mac = Microphone(uid: "mac", name: "MacBook Pro Microphone", kind: .builtIn, isDefault: sample == "mac")
-        let headphones = Microphone(uid: "headphones", name: "AirPods Pro", kind: .headphones, isDefault: sample != "mac")
-        return .init(inUse: sample == "mac" ? mac : headphones, instead: mac)
-    }
+    /// `MUSTATS_RENDER_MICROPHONE=1`: two microphones, two apps and a level; `locked` for the
+    /// level kept.
+    static var microphoneLevel: Double? { asked("MICROPHONE") == nil ? nil : 0.7 }
+
+    /// `MUSTATS_RENDER_SECURE=app`: a browser that blocks the shortcuts; `system` for macOS.
+    static let secureInput: SecureInput = {
+        let input = SecureInput()
+        let nobody = ProcessFacts(identity: .init(pid: 2, startSeconds: 1, startMicroseconds: 0), uid: getuid(), name: "")
+        switch asked("SECURE") {
+        case "app"?: input.show(.app(.init(id: "/Applications/Safari.app", name: "Safari", process: nobody)))
+        case "system"?: input.show(.system)
+        default: break
+        }
+        return input
+    }()
 
     static var allMicrophones: [Microphone] {
         guard asked("MICROPHONE") != nil else { return [] }

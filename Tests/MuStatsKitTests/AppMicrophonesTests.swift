@@ -107,10 +107,11 @@ struct AppMicrophonesTests {
     @Test("Headphones chosen for an app are not taken away by the setting that avoids them")
     func agrees() {
         let (room, store, microphones) = make(["call": "buds"])
-        store.update { $0.general.keepsMacMicrophone = true }
-        let keeper = MicrophoneChoice(settings: store, wires: .init(
-            devices: { room.devices }, choose: { room.chosen.append($0); room.use($0) }, lidIsClosed: { false },
-            watch: { _ in [NSObject()] }))
+        store.update { $0.general.keepsMicrophoneOrder = true }
+        let keeper = AudioOrder(.input, settings: store, wires: .init(
+            devices: { room.devices.map { .init(uid: $0.uid, name: $0.name, kind: $0.kind == .headphones ? .headphones : .mac) } },
+            inUse: { room.devices.first(where: \.isDefault)?.uid },
+            choose: { room.chosen.append($0); room.use($0) }, watch: { _ in [NSObject()] }))
         keeper.isGiven = { microphones.isHolding }
         room.recording = ["call": ["mac"]]
         microphones.apply()

@@ -81,7 +81,7 @@ struct PowerToolsTests {
             .appendingPathComponent("muStatsExtras-\(UUID().uuidString)"))
         store.update {
             $0.panel.extraOrder = [.lockKeyboard]
-            $0.panel.hiddenExtras = [.blockMusic]
+            $0.panel.hiddenExtras = [.blockMusic, .outputOrder, .microphoneOrder, .centerBalance]
             $0.general.blocksMusic = true
         }
         #expect(store.settings.panel.visibleExtras == [.lockKeyboard, .hideDesktopIcons])
@@ -89,7 +89,7 @@ struct PowerToolsTests {
         #expect(back == store.settings.panel)
         // Restoring Panel leaves the choice alone; restoring Extras undoes it.
         store.resetSection(.panel)
-        #expect(store.settings.panel.hiddenExtras == [.blockMusic])
+        #expect(store.settings.panel.hiddenExtras.contains(.blockMusic))
         store.update { $0.panel.hiddenExtras = Set(PanelExtra.allCases) }
         #expect(!store.settings.panel.offersExtras)
         store.resetSection(.extras)

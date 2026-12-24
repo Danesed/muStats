@@ -304,7 +304,7 @@ struct SettingsRootView: View {
         case .today: TodayPane(settings: settings)
         case .chip: ChipPane(settings: settings)
         case .tools: ToolsPane(settings: settings, powerTools: powerTools)
-        case .extras: ExtrasPane(settings: settings)
+        case .extras: ExtrasPane(settings: settings, powerTools: powerTools)
         case .shortcuts: ShortcutsPane(settings: settings)
         case .about: AboutPane(settings: settings, engine: engine, updater: updater)
         }

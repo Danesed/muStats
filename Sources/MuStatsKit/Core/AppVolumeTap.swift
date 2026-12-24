@@ -12,17 +12,18 @@ enum AudioHAL {
     static let unknown = AudioObjectID(kAudioObjectUnknown)
 
     static func address(_ selector: AudioObjectPropertySelector,
-                        scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal)
+                        scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal,
+                        element: AudioObjectPropertyElement = kAudioObjectPropertyElementMain)
         -> AudioObjectPropertyAddress {
-        AudioObjectPropertyAddress(mSelector: selector, mScope: scope,
-                                   mElement: kAudioObjectPropertyElementMain)
+        AudioObjectPropertyAddress(mSelector: selector, mScope: scope, mElement: element)
     }
 
     /// A fixed-size property. `initial` gives the type and the bytes to overwrite.
     static func value<T>(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector,
                          scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal,
+                         element: AudioObjectPropertyElement = kAudioObjectPropertyElementMain,
                          initial: T) -> T? {
-        var address = address(selector, scope: scope)
+        var address = address(selector, scope: scope, element: element)
         var value = initial
         var size = UInt32(MemoryLayout<T>.size)
         let status = withUnsafeMutablePointer(to: &value) {
@@ -75,9 +76,10 @@ final class AudioListener {
 
     init?(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector,
           scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal,
+          element: AudioObjectPropertyElement = kAudioObjectPropertyElementMain,
           handler: @escaping @MainActor () -> Void) {
         self.object = object
-        self.address = AudioHAL.address(selector, scope: scope)
+        self.address = AudioHAL.address(selector, scope: scope, element: element)
         self.block = { _, _ in MainActor.assumeIsolated { handler() } }
         guard AudioObjectAddPropertyListenerBlock(object, &address, DispatchQueue.main, block) == noErr else {
             return nil

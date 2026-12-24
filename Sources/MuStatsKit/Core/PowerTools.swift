@@ -19,14 +19,18 @@ public final class PowerTools {
     /// The brightness and volume of external monitors, asked for while the tool is on screen.
     public let monitors = MonitorControls()
     public let microphone: MicrophoneMute
-    /// Which microphone the Mac uses while Bluetooth headphones are connected.
-    public let microphoneChoice: MicrophoneChoice
+    public let microphoneLevel: MicrophoneLevel
+    /// Which output and which microphone the Mac uses when more than one is connected.
+    public let outputOrder: AudioOrder
+    public let microphoneOrder: AudioOrder
     /// Who is using the microphone, and the one each app asked for.
     public let appMicrophones: AppMicrophones
     /// The external disks, looked for while the tool is on screen.
     public let disks = DiskEjector()
     /// What the USB-C cables say of themselves, read while its tool is on screen.
     public let cables = USBCables()
+    /// Who blocks the shortcuts, asked for while the Tools tab is on screen.
+    public let secureInput = SecureInput()
     private let keeper = KeepAwake()
     private let fanClient = FanControlClient()
     private var observationTask: Task<Void, Never>?
@@ -94,12 +98,15 @@ public final class PowerTools {
         self.microphone = MicrophoneMute(settings: settings)
         let given = AppMicrophones(settings: settings)
         self.appMicrophones = given
-        self.microphoneChoice = MicrophoneChoice(settings: settings)
-        microphoneChoice.isGiven = { [weak given] in given?.isHolding ?? false }
+        self.microphoneLevel = MicrophoneLevel(settings: settings)
+        self.outputOrder = AudioOrder(.output, settings: settings)
+        self.microphoneOrder = AudioOrder(.input, settings: settings)
+        microphoneOrder.isGiven = { [weak given] in given?.isHolding ?? false }
         self.fanHelperInstalled = Self.helperOnDisk()
     }
 
     private let musicBlocker = MusicBlocker()
+    private let balance = BalanceKeeper()
 
     public func start() {
         apply()
@@ -128,10 +135,13 @@ public final class PowerTools {
 
     public func stop() {
         sound.stop()
+        microphoneLevel.stop()
         microphone.stop()
+        balance.isOn = false
         musicBlocker.isOn = false
         appMicrophones.stop()
-        microphoneChoice.stop()
+        outputOrder.stop()
+        microphoneOrder.stop()
         observationTask?.cancel()
         observationTask = nil
         expiryTask?.cancel()
@@ -152,9 +162,12 @@ public final class PowerTools {
         applyLid()
         applyFans()
         microphone.apply()
-        microphoneChoice.apply()
+        microphoneLevel.apply()
         appMicrophones.apply()
+        outputOrder.apply()
+        microphoneOrder.apply()
         musicBlocker.isOn = settings.settings.general.blocksMusic
+        balance.isOn = settings.settings.general.centersBalance
     }
 
     // MARK: Lid closed

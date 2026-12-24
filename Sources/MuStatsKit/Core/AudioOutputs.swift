@@ -26,6 +26,13 @@ enum AudioOutputs {
         }
     }
 
+    /// Makes an output the Mac's own, as System Settings does.
+    static func choose(_ uid: String) {
+        guard var id = list().first(where: { $0.output.uid == uid })?.object else { return }
+        var address = AudioHAL.address(kAudioHardwarePropertyDefaultOutputDevice)
+        AudioObjectSetPropertyData(AudioHAL.system, &address, 0, nil, UInt32(MemoryLayout<AudioObjectID>.size), &id)
+    }
+
     /// Nil for a device with no way out, and for an aggregate: ours are among them.
     private static func read(_ id: AudioObjectID) -> AudioOutput? {
         let scope = kAudioObjectPropertyScopeOutput

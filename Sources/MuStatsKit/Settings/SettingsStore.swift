@@ -124,7 +124,8 @@ public final class SettingsStore {
                 s.general.keepAwakeLidClosed = false
                 s.general.fanPercent = 0
                 s.general.microphoneMuted = false
-                s.general.keepsMacMicrophone = false
+                s.general.locksMicrophoneLevel = false
+                s.general.microphoneLevels = [:]
                 s.general.appMicrophones = [:]
                 s.general.soundByAppEnabled = false
                 s.general.appVolumes = [:]
@@ -136,6 +137,11 @@ public final class SettingsStore {
             case .extras:
                 // The desktop icons are the Mac's own setting and stay as they are.
                 s.general.blocksMusic = false
+                s.general.centersBalance = false
+                s.general.keepsOutputOrder = false
+                s.general.keepsMicrophoneOrder = false
+                s.general.outputOrder = []
+                s.general.microphoneOrder = []
                 s.panel.showsExtras = true
                 s.panel.extraOrder = []
                 s.panel.hiddenExtras = []

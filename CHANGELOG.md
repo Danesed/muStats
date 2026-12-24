@@ -4,6 +4,24 @@ Each release has up to three groups: New, Improved and Fixed. `Scripts/appcast.p
 this file, so the update window and this page always say the same thing. Keep the
 headings exactly as they are below.
 
+## 0.3.3
+
+### New
+
+- Sound Output Order and Microphone Order, in Extras. macOS moves to the last device you connect.
+  With these on, a device takes over only if it is higher in your list. A device you choose by
+  hand stays in use. Put the devices in order in Settings > Extras.
+- Center Balance, in Extras: left and right go back to equal when macOS moves the balance.
+- Microphone has a level, and a lock that puts it back when an app changes it. You can also choose
+  the microphone the Mac uses.
+- Blocked Shortcuts, in Tools: when an app has Secure Input on and shortcuts do not work, it says
+  which app.
+
+### Improved
+
+- "With Bluetooth headphones, use the Mac's microphone" is now Microphone Order. If it was on, it
+  stays on.
+
 ## 0.3.2
 
 ### New
